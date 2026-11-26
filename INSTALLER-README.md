@@ -16,7 +16,10 @@ The installer includes an empty library, offline PDF assets, the app and Word co
 
 ## Changes in 2.6.4
 
-- In **Notes**, click **Draft notes with AI** beside **New note** to draft note titles and content with AI. Open a PDF and choose the pages to read. Review the claims, explanations, supporting excerpts, and editable tags. **Add more with AI** sends the current drafts and saved notes from the same PDF to your selected provider to help avoid repeated claims. **Save to Notes** adds each draft as a separate note linked to its source page.
+If you already have 2.6.4, close Claim Viewer and run the refreshed 2.6.4 installer over your existing installation. The app checks for newer versions, so this refresh is a manual download.
+
+- In **Ask AI**, open **Close Reading** above the chat. Choose **Guided close reading** to read one section or paragraph at a time, or **Autonomous close reading** for the full analysis. Reopen **Close Reading** and choose **Save notes** to export completed notes as Markdown.
+- In **Notes**, click **Draft notes with AI** beside **New note** to draft note titles and content with AI. Open a PDF and choose the pages to read. Review the claims, explanations, supporting excerpts, and editable tags. **Add more with AI** sends the current drafts and saved notes from the same PDF to your selected provider to help avoid repeated claims. **Save to Notes** adds each draft as a separate note with a linked claim. Click the supporting excerpt to open the claim and highlight the passage in the PDF.
 - In **Library**, click **Date added** to sort PDFs by when you imported them. Readings without a recorded import date have a blank cell.
 - Open the book icon in the PDF toolbar to use the **Reading guide**. Choose an article or chapter plan and a reading goal. The guide saves your draft and uses the same questions when preparing a prompt for Ask AI.
 - **New note** opens the free-form editor. From a claim, choose **To note > New note** to carry the passage into the editor. Draft an editable question using the refresh icon beside **Question**. For a note with a PDF source, enter a PDF page or range like `1-9`. The draft asks one question about the main argument across those pages. To attach another claim, open **Claims** and use **To note**.

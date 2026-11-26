@@ -8,7 +8,7 @@ import webview
 root=Path(__file__).resolve().parents[1]
 source=(root/'template/template.html').read_text(encoding='utf-8')
 thinking=source[source.index('const aiThinkNew='):source.index('const aiStatus=')]
-send=source[source.index('const aiSend='):source.index('const aiAsk=')]
+send=source[source.index('const aiScope='):source.index('const aiAsk=')]
 fixture='''<html><body><div id="ailog"></div><button id="aisend">Send</button><select id="aimodel"><option value="profile:fixture">Fixture</option></select><script>
 const $=id=>document.getElementById(id),AI={busy:false};let history=[],mode='reasoning';
 const aiId=()=> 'fixture',aiLoad=async()=>({text:'[p.1] Disposable fixture.'}),aiTitle=()=> 'Fixture';

@@ -1,5 +1,5 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
-const source=fs.readFileSync('C:/Apps/ClaimViewer/template/template.html','utf8');
+const source=fs.readFileSync(require('path').join(__dirname,'../template/template.html'),'utf8');
 class Element{
  constructor(){this.children=[];this.textContent='';this.style={};this.classList={remove(){}};this.isConnected=false;}
  append(...nodes){for(const n of nodes){n.parent=this;this.children.push(n);n.isConnected=this.isConnected;}}
@@ -116,4 +116,47 @@ for(const [start,end] of [['const aiLine=','// Follow the newest'],['const aiThi
  assert(complete.includes('Detail 19. [p.2: "The sample included twelve cases."]'));
  assert(!complete.includes('Detail 25.'));
  console.log('PASS: More complete repairs later details within its request budget');
+ const run=code=>vm.runInContext(code,ctx);
+ for(const name of ['aiflow','aigranularity','aiflowstep','ainotes'])elements[name]={dataset:{}};
+ id='Paper';
+ ctx.aiLoad=async()=>ctx.pdf;
+ ctx.pywebview.api.ai_stream=undefined;
+ let response=cited;
+ const requests=[];
+ ctx.pywebview.api.ai_chat=async input=>{requests.push(JSON.parse(input));return {ok:true,text:response}};
+ run('aiFlowModes.set(aiId(), "guided"); aiFlowSync()');
+ assert.equal(elements.aiflowstep.textContent,'Map the paper');
+ await run('aiSend("Map the paper", {mode:"guided",action:"map",pace:"section"})');
+ assert.match(requests.at(-1)[0].content,/Pass 1/);
+ assert.equal(elements.aiflowstep.textContent,'Next section');
+ response='**Unverified heading**\n\n[[close-reading:synthesis-ready]]';
+ await run('aiSend("Try the next section", {mode:"guided",action:"next",pace:"section"})');
+ assert.equal(elements.aiflowstep.textContent,'Next section','An unsupported answer cannot advance the workflow');
+ response=cited+'\n\n[[close-reading:synthesis-ready]]';
+ elements.aigranularity.value='paragraph';
+ run('aiFlowSync()');
+ assert.equal(elements.aiflowstep.textContent,'Next paragraph');
+ await run('aiSend("Read the next paragraph", {mode:"guided",action:"next",pace:"paragraph"})');
+ assert.match(requests.at(-1)[0].content,/exactly one source paragraph/);
+ assert(requests.at(-1).some(m=>m.role==='assistant'&&m.content===cited),'Guided progression includes previous evidence');
+ assert.equal(ctx.AI.hist.Paper.at(-1).content,cited,'Internal stage marker must stay out of the visible notes');
+ assert.equal(elements.aiflowstep.textContent,'Synthesize and critique');
+ response=cited;
+ await run('aiSend("What was the method?", {mode:"guided",action:"question"})');
+ assert.equal(elements.aiflowstep.textContent,'Synthesize and critique');
+ await run('aiSend("Synthesize", {mode:"guided",action:"synthesis"})');
+ assert.equal(elements.ainotes.hidden,false);
+ assert.equal(elements.aiflowstep.hidden,true);
+ id='Another paper';run('aiFlowSync()');
+ assert.equal(elements.aiflow.value,'');
+ assert.equal(elements.ainotes.hidden,true);
+ id='Paper';run('aiFlowModes.clear(); aiFlowSync()');
+ assert.equal(elements.aiflow.value,'guided','Saved turns restore the workflow');
+ assert.equal(elements.ainotes.hidden,false);
+ run('aiFlowModes.set(aiId(), "autonomous"); aiFlowSync()');
+ await run('aiSend("Read the full paper", {mode:"autonomous",action:"full"})');
+ assert.match(requests.at(-1)[0].content,/Pass 1.*Pass 2.*Pass 3/);
+ assert.equal(requests.at(-1).length,2,'Full reading starts with the paper and no Guided history');
+ assert.equal(elements.ainotes.hidden,false);
+ console.log('PASS: Guided stages, paragraph scope, citation gating, per-paper restoration and Autonomous analysis');
 })().catch(e=>{console.error(e);process.exitCode=1});

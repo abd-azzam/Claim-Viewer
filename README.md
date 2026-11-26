@@ -14,7 +14,10 @@ Zotero keeps your PDFs and highlights, but it does not draw a graph of how the c
 
 ## Changes in 2.6.4
 
-- In **Notes**, click **Draft notes with AI** beside **New note** to draft note titles and content with AI. Open a PDF and choose the pages to read. Review the claims, explanations, supporting excerpts, and editable tags. **Add more with AI** sends the current drafts and saved notes from the same PDF to your selected provider to help avoid repeated claims. **Save to Notes** adds each draft as a separate note linked to its source page.
+If you already have 2.6.4, close Claim Viewer and run the refreshed 2.6.4 installer over your existing installation. The app checks for newer versions, so this refresh is a manual download.
+
+- In **Ask AI**, open **Close Reading** above the chat. Choose **Guided close reading** to map the open paper, then read by section or paragraph before synthesizing and critiquing it. Choose **Autonomous close reading** to request all three passes together. Reopen **Close Reading** and choose **Save notes** to export completed notes as Markdown. The workflow is adapted from [Paper Close Reading by Delores Lin](https://github.com/Delores-Lin/paper-close-reading).
+- In **Notes**, click **Draft notes with AI** beside **New note** to draft note titles and content with AI. Open a PDF and choose the pages to read. Review the claims, explanations, supporting excerpts, and editable tags. **Add more with AI** sends the current drafts and saved notes from the same PDF to your selected provider to help avoid repeated claims. **Save to Notes** adds each draft as a separate note with a linked claim. Click the supporting excerpt to open the claim and highlight the passage in the PDF.
 - In **Library**, click **Date added** to sort PDFs by when you imported them. Readings without a recorded import date have a blank cell.
 - Open the book icon in the PDF toolbar to use the **Reading guide**. Choose an article or chapter plan and a reading goal. The guide saves your draft and uses the same questions when preparing a prompt for Ask AI.
 - **New note** opens the free-form editor. From a claim, choose **To note > New note** to carry the passage into the editor. Draft an editable question using the refresh icon beside **Question**. For a note with a PDF source, enter a PDF page or range like `1-9`. The draft asks one question about the main argument across those pages. To attach another claim, open **Claims** and use **To note**.
@@ -114,7 +117,7 @@ Close Claim Viewer after its active request finishes, then install this update a
 - The **Notes** tab sits beside Claims in the list. Each note quotes a passage, names its reading and page, and carries **tags and nested sub-tags** (`Mainstream Parties › Core Supporters` — depth is free).
 - The **note graph** draws tag → sub-tag → note trees; untagged notes stay visible under "(no tag)".
 - **The idea map groups by topic, by PDF source, or by both** (a source hull with the topic hulls inside it). This is the view to use when the question is which readings an idea connects, not which tag it belongs to.
-- **Create nodes** writes a small set of connected propositions by hand, or drafts them with AI from a goal and a passage you paste. AI drafts are validated before they enter the graph, and you edit them before adding them.
+- In the note graph, **Connect with AI** suggests links between visible notes where at least one note has no existing links. Review the suggestions and apply the ones you want.
 - **Drag to fix mistakes**: drag a note onto a tag or sub-tag to re-file it; drag a node onto another of the same kind to swap them; drop in the strip just below a node to nest it there.
 - **Undo** (this session only) and **Delete** sit in the graph toolbar: the node you clicked last is the one they act on.
 - **Keyword index** lists every tag with the notes filed under it, and it answers to the same filters as the list beside it.
