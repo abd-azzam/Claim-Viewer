@@ -14,6 +14,9 @@ class Response:
         self.lines = [('data: ' + json.dumps(event) + '\n').encode() for event in events]
 
     def __enter__(self):
+        return self
+
+    def __iter__(self):
         return iter(self.lines)
 
     def __exit__(self, *args):

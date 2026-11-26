@@ -6,20 +6,23 @@ class Element{
  appendChild(n){this.append(n);}
  replaceChildren(...nodes){for(const n of this.children){n.parent=null;n.isConnected=false;}this.children=[];this.append(...nodes);}
  remove(){if(this.parent)this.parent.children=this.parent.children.filter(n=>n!==this);this.parent=null;this.isConnected=false;}
+ setAttribute(){}
  querySelector(sel){if(sel==='.aithink')return this.children.find(n=>n.className==='aithink');if(sel==='summary')return this.children[0];if(sel==='summary span')return this.children[0]?.children[0]?.children[0];return null;}
 }
-const elements={ailog:new Element(),aisend:new Element(),aimodel:{options:[{value:'mock'}],value:'mock'}};elements.ailog.isConnected=true;
+const elements={ailog:new Element(),aisend:new Element(),aiin:{value:''},aimodel:{options:[{value:'mock'},{value:'other'}],value:'mock'}};elements.ailog.isConnected=true;
 let id='A',release;const held=new Promise(r=>release=r);let polls=0;
-const ctx={AI:{hist:{},logs:{},busy:false},document:{createElement:()=>new Element()},$:key=>elements[key],aiId:()=>id,
+const ctx={AI:{hist:{},logs:{},pending:new Set(),restoring:new Map(),drafts:new Map()},document:{createElement:()=>new Element()},$:key=>elements[key],aiId:()=>id,
+ meta:key=>({type:key==="Book"?"book":"article"}),
  aiClearBtn(){},aiSave(){},histOf:key=>ctx.AI.hist[key]||(ctx.AI.hist[key]=[]),aiLoad:async()=>({text:'[p.1] A passage.',pages:['A passage.']}),
- aiTitle:()=>id,aiPin(){},aiTrace:async text=>text,aiCite:(box,text)=>{box.answer=text},aiStrong(){},progShow(){},
+ aiTrimLoads(){},aiTitle:key=>key,aiModelPick:()=>elements.aimodel.value,aiPin(){},aiTrace:async text=>text,
+ aiCite:(box,text)=>{box.answer=text},progShow(){assert.fail('Ask AI must not use the shared progress banner')},
  performance,setTimeout,clearTimeout,setInterval,clearInterval,
  pywebview:{api:{ai_chat:async()=>{throw Error('Unexpected fallback')},ai_stream:async(...args)=>{
  assert.equal(args.length,2,'Older desktop executables accept only messages and model');
  return {ok:true,token:'t'}},ai_stream_poll:async()=>{
  if(++polls===1)return {ok:true,r:'Visible reasoning',c:'Partial answer',done:false};await held;return {ok:true,r:'Visible reasoning',c:'Complete answer',done:true};}}}};
 ctx.window=ctx;vm.createContext(ctx);
-for(const [start,end] of [['const aiLine=','// Follow the newest'],['const aiThinkNew=','const aiStatus='],['const aiLogSync=','const rtab='],['const aiScope=','const aiAsk=']])vm.runInContext(source.slice(source.indexOf(start),source.indexOf(end)),ctx);
+for(const [start,end] of [['const aiLine=','// Follow the newest'],['const aiThinkNew=','const aiStatus='],['const aiChatControls=','const rtab='],['const aiRead=','const histOf='],['const aiScope=','const aiAsk=']])vm.runInContext(source.slice(source.indexOf(start),source.indexOf(end)),ctx);
 (async()=>{
  const pending=vm.runInContext('aiSend("Explain this")',ctx);
  await new Promise(r=>setTimeout(r,20));
@@ -58,8 +61,12 @@ for(const [start,end] of [['const aiLine=','// Follow the newest'],['const aiThi
  assert(ctx.AI.logs.A.some(n=>n.textContent.includes('Could not read part 2 of 2')));
  console.log('PASS: long PDF uses early and late evidence in one synthesis and reports failed parts');
  const book=['Chapter 1 opening','Chapter 1 conclusion','Chapter 2 opening','Chapter 3 opening'];
- ctx.aiLoad=async()=>({pages:book,text:book.map((p,i)=>'[p.'+(i+1)+'] '+p).join('\n'),
-   doc:{getOutline:async()=>[{title:'Chapter 1: Introduction',dest:[0]},{title:'Chapter 2: Methods',dest:[2]}]}});
+ const outline=[{title:'Chapter 1: Introduction',dest:[0]},{title:'Chapter 2: Methods',dest:[2]}];
+ ctx.aiDoc=async()=>({numPages:book.length,getOutline:async()=>outline,destroy:async()=>{}});
+ const extracted=[];
+ ctx.nk=text=>text;
+ ctx.aiPageText=async(_,page)=>{extracted.push(page);return book[page-1]};
+ ctx.aiLoad=async()=>{assert.fail('A scoped prompt must never load the whole book')};
  ctx.pywebview.api.ai_stream=async input=>{
    const messages=JSON.parse(input),prompt=messages.at(-1).content;
    assert(prompt.includes('Chapter 1 opening')&&prompt.includes('Chapter 1 conclusion'));
@@ -69,6 +76,24 @@ for(const [start,end] of [['const aiLine=','// Follow the newest'],['const aiThi
  };
  await vm.runInContext('aiSend("Explain the first chapter, page by page")',ctx);
  assert.equal(ctx.AI.hist.A.at(-1).role,'assistant');
+ assert.deepEqual(extracted.splice(0),[1,2]);
+ await vm.runInContext('aiSend("Just cover the introduction chapter")',ctx);
+ assert.equal(ctx.AI.hist.A.at(-1).role,'assistant');
+ assert.deepEqual(extracted.splice(0),[1,2],'Named introduction reads only the bookmarked pages');
+ const scan=['Table of Contents\nIntroduction ........ 2','Introduction\nOpening argument','More on the mechanism','Chapter 2\nNew material','Unrelated chapter'];
+ ctx.aiDoc=async()=>({numPages:scan.length,getOutline:async()=>null,destroy:async()=>{}});
+ ctx.aiPageText=async(_,page)=>{extracted.push(page);return scan[page-1]};
+ ctx.pywebview.api.ai_stream=async input=>{
+   const prompt=JSON.parse(input).at(-1).content;
+   assert(prompt.includes('Opening argument')&&prompt.includes('More on the mechanism'));
+   assert(!prompt.includes('Table of Contents')&&!prompt.includes('New material'));
+   return {ok:true,token:'introduction'};
+ };
+ await vm.runInContext('aiSend("Explain the introduction")',ctx);
+ assert.equal(ctx.AI.hist.A.at(-1).role,'assistant');
+ assert.deepEqual(extracted.splice(0),[1,2,3,4,2,3],'Local heading scan stops at the next chapter');
+ ctx.aiDoc=async()=>({numPages:book.length,getOutline:async()=>outline,destroy:async()=>{}});
+ ctx.aiPageText=async(_,page)=>book[page-1];
  await vm.runInContext('aiSend("Explain the third chapter")',ctx);
  assert.equal(ctx.AI.hist.A.at(-1).role,'user');
  assert(ctx.AI.logs.A.some(n=>n.textContent.includes('Specify the range shown in the PDF viewer')));
@@ -83,7 +108,55 @@ for(const [start,end] of [['const aiLine=','// Follow the newest'],['const aiThi
  await vm.runInContext('aiSend("Explain this passage from page 2: An excerpt.")',ctx);
  assert.equal(ctx.AI.hist.A.at(-1).role,'assistant');
  console.log('PASS: passage explanations request one short paragraph and use only the requested page');
- vm.runInContext(source.slice(source.indexOf('const aiTrace='),source.indexOf('window.__aiTrace=')),ctx);
+ let finishFirst,finishSecond;
+ const first=new Promise(resolve=>{finishFirst=resolve});
+ const second=new Promise(resolve=>{finishSecond=resolve});
+ const started=[];
+ ctx.aiLoad=async key=>key==='Long book'?{pages,text:pages.join('\n')}:{pages:['Only the short PDF.'],text:'[p.1] Only the short PDF.'};
+ ctx.pywebview.api.ai_stream=undefined;
+ ctx.pywebview.api.ai_chat=async (input,model)=>{
+   const messages=JSON.parse(input),body=messages.at(-1).content;
+   if(body.includes('Long question')){
+     assert.equal(model,'mock');
+     assert(!body.includes('Only the short PDF.'));
+     if(started.filter(x=>x==='long').length===0){started.push('long');await first}
+     else started.push('long');
+     return {ok:true,text:'Long result'};
+   }
+   assert(body.includes('Only the short PDF.'));
+   assert.equal(model,'other');
+   started.push('short');await second;return {ok:true,text:'Short result'};
+ };
+ id='Long book';
+ const long=vm.runInContext('aiSend("Long question")',ctx);
+ await new Promise(r=>setImmediate(r));
+ assert.equal(elements.aisend.disabled,true);
+ assert(elements.ailog.children.some(n=>n.textContent==='Reading part 1 of 2…'));
+ await vm.runInContext('aiSend("Duplicate question")',ctx);
+ assert.equal(ctx.AI.hist[id].length,1);
+ elements.aiin.value='Draft for the long book';
+ id='Short PDF';await vm.runInContext('aiLogSync()',ctx);
+ assert.equal(elements.aisend.disabled,false);
+ assert.equal(elements.aiin.value,'');
+ assert(!elements.ailog.children.some(n=>n.textContent.includes('Reading part')));
+ elements.aimodel.value='other';
+ const short=vm.runInContext('aiSend("Short question")',ctx);
+ await new Promise(r=>setImmediate(r));
+ assert.deepEqual(started,['long','short']);
+ finishFirst();await long;
+ assert.equal(elements.aisend.disabled,true,'Finishing another chat must not unlock this one');
+ assert.equal(ctx.AI.hist['Long book'].at(-1).content,'Long result');
+ assert(!elements.ailog.children.some(n=>n.answer==='Long result'));
+ id='Long book';await vm.runInContext('aiLogSync()',ctx);
+ assert.equal(elements.aiin.value,'Draft for the long book');
+ assert.equal(elements.aisend.disabled,false);
+ finishSecond();await short;
+ assert.equal(ctx.AI.hist['Short PDF'].at(-1).content,'Short result');
+ assert(!elements.ailog.children.some(n=>n.answer==='Short result'));
+ elements.aimodel.value='mock';
+ console.log('PASS: parallel PDF requests, per-reading drafts and in-chat progress, independent models and completion');
+ vm.runInContext(source.slice(source.indexOf('const aiTableRule='),source.indexOf('const aiCite='))+
+   source.slice(source.indexOf('const aiTrace='),source.indexOf('window.__aiTrace=')),ctx);
  ctx.aiModelPick=()=>'mock';
  ctx.pdf={pages:['The estimate fell after adjustment.','The sample included twelve cases.'],text:'[p.1] The estimate fell after adjustment.\n[p.2] The sample included twelve cases.'};
  ctx.pywebview.api.ai_chat=async()=>({ok:true,text:'1. [p.1: "The estimate fell after adjustment and became zero."]\n2. [p.2: "The sample included twelve cases."]'});
@@ -93,6 +166,17 @@ for(const [start,end] of [['const aiLine=','// Follow the newest'],['const aiThi
  assert(!checked.includes('Detail withheld'));
  assert(checked.includes('The sample had twelve cases. [p.2: "The sample included twelve cases."]'));
  console.log('PASS: exact citations survive, wrong-page and fabricated quotes do not, and exact repairs are retained');
+ ctx.pywebview.api.ai_chat=async()=>({ok:true,text:'1. NONE'});
+ const table=['## Evidence','### Comparison','| Case | Finding |','| --- | --- |',
+   '| A | The estimate fell. [p.1: "The estimate fell after adjustment."] |',
+   '| B | An unsupported row. |',
+   '| C | The sample was small. [p.2: "The sample included twelve cases."] |'].join('\n');
+ ctx.table=table;
+ const checkedTable=await vm.runInContext('aiTrace(table,pdf)',ctx);
+ assert(checkedTable.startsWith('## Evidence\n### Comparison\n| Case | Finding |\n| --- | --- |'));
+ assert.match(checkedTable,/The estimate fell after adjustment\."\] \|\n\| C \|/);
+ assert.doesNotMatch(checkedTable,/unsupported row/);
+ console.log('PASS: citation checking keeps table headings and removes unsupported rows without breaking the table');
  let repairs=0;
  ctx.pywebview.api.ai_chat=()=>{repairs++;return new Promise(()=>{})};
  const cited='The estimate fell. [p.1: "The estimate fell after adjustment."]';
@@ -117,7 +201,9 @@ for(const [start,end] of [['const aiLine=','// Follow the newest'],['const aiThi
  assert(!complete.includes('Detail 25.'));
  console.log('PASS: More complete repairs later details within its request budget');
  const run=code=>vm.runInContext(code,ctx);
- for(const name of ['aiflow','aigranularity','aiflowstep','ainotes'])elements[name]={dataset:{}};
+ for(const name of ['aiflow','aigranularity','aichapterpace','aiflowstep','ainotes'])elements[name]={dataset:{}};
+ run(source.slice(source.indexOf('$("aiflowstep").onclick='),source.indexOf('$("ainotes").onclick=')));
+ const step=()=>elements.aiflowstep.onclick({target:elements.aiflowstep});
  id='Paper';
  ctx.aiLoad=async()=>ctx.pdf;
  ctx.pywebview.api.ai_stream=undefined;
@@ -126,18 +212,25 @@ for(const [start,end] of [['const aiLine=','// Follow the newest'],['const aiThi
  ctx.pywebview.api.ai_chat=async input=>{requests.push(JSON.parse(input));return {ok:true,text:response}};
  run('aiFlowModes.set(aiId(), "guided"); aiFlowSync()');
  assert.equal(elements.aiflowstep.textContent,'Map the paper');
- await run('aiSend("Map the paper", {mode:"guided",action:"map",pace:"section"})');
+ await step();
  assert.match(requests.at(-1)[0].content,/Pass 1/);
- assert.equal(elements.aiflowstep.textContent,'Next section');
+ assert.equal(elements.aiflowstep.textContent,'Read first section');
  response='**Unverified heading**\n\n[[close-reading:synthesis-ready]]';
- await run('aiSend("Try the next section", {mode:"guided",action:"next",pace:"section"})');
- assert.equal(elements.aiflowstep.textContent,'Next section','An unsupported answer cannot advance the workflow');
- response=cited+'\n\n[[close-reading:synthesis-ready]]';
+ await step();
+ assert.equal(elements.aiflowstep.textContent,'Read first section','An unsupported answer cannot advance the workflow');
+ assert.match(requests.at(-1)[0].content,/first substantive unit proposed in the map/);
+ assert(requests.at(-1).some(m=>m.role==='assistant'&&m.content===cited),'The first reading gets the saved map');
+ response=cited;
+ await step();
+ assert.equal(ctx.AI.hist.Paper.at(-1).flow.action,'first');
+ assert.equal(elements.aiflowstep.textContent,'Next section');
  elements.aigranularity.value='paragraph';
  run('aiFlowSync()');
  assert.equal(elements.aiflowstep.textContent,'Next paragraph');
- await run('aiSend("Read the next paragraph", {mode:"guided",action:"next",pace:"paragraph"})');
+ response=cited+'\n\n[[close-reading:synthesis-ready]]';
+ await step();
  assert.match(requests.at(-1)[0].content,/exactly one source paragraph/);
+ assert.match(requests.at(-1)[0].content,/source text actually explained in Pass 2/);
  assert(requests.at(-1).some(m=>m.role==='assistant'&&m.content===cited),'Guided progression includes previous evidence');
  assert.equal(ctx.AI.hist.Paper.at(-1).content,cited,'Internal stage marker must stay out of the visible notes');
  assert.equal(elements.aiflowstep.textContent,'Synthesize and critique');
@@ -158,5 +251,24 @@ for(const [start,end] of [['const aiLine=','// Follow the newest'],['const aiThi
  assert.match(requests.at(-1)[0].content,/Pass 1.*Pass 2.*Pass 3/);
  assert.equal(requests.at(-1).length,2,'Full reading starts with the paper and no Guided history');
  assert.equal(elements.ainotes.hidden,false);
- console.log('PASS: Guided stages, paragraph scope, citation gating, per-paper restoration and Autonomous analysis');
+ id='Book';
+ run('aiFlowModes.set(aiId(), "guided"); aiFlowSync()');
+ assert.equal(elements.aiflowstep.textContent,'Map the book');
+ assert.equal(elements.aigranularity.value,'chapter');
+ assert.equal(elements.aichapterpace.hidden,false);
+ response=cited+'\n\n[[close-reading:next-pages=1-1]]';
+ await step();
+ assert.match(requests.at(-1)[0].content,/table of contents and chapter openings/);
+ assert.equal(elements.aiflowstep.textContent,'Read first chapter');
+ assert.equal(ctx.AI.hist.Book.at(-1).content,cited);
+ const bookPagesRead=[];
+ ctx.aiDoc=async()=>({numPages:ctx.pdf.pages.length,destroy:async()=>{}});
+ ctx.aiPageText=async(_,page)=>{bookPagesRead.push(page);return ctx.pdf.pages[page-1]};
+ response=cited;
+ await step();
+ assert.deepEqual(bookPagesRead,[1],'Guided book reading only extracts the opening chapter span');
+ assert.match(requests.at(-1)[0].content,/Read exactly one chapter/);
+ assert(!requests.at(-1).at(-1).content.includes(ctx.pdf.pages[1]));
+ assert.equal(elements.aiflowstep.textContent,'Next chapter');
+ console.log('PASS: Guided reading starts with the mapped opening, follows the selected pace, and supports scoped book chapters');
 })().catch(e=>{console.error(e);process.exitCode=1});

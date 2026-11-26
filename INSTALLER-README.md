@@ -18,7 +18,10 @@ The installer includes an empty library, offline PDF assets, the app and Word co
 
 If you already have 2.6.4, close Claim Viewer and run the refreshed 2.6.4 installer over your existing installation. The app checks for newer versions, so this refresh is a manual download.
 
-- In **Ask AI**, open **Close Reading** above the chat. Choose **Guided close reading** to read one section or paragraph at a time, or **Autonomous close reading** for the full analysis. Reopen **Close Reading** and choose **Save notes** to export completed notes as Markdown.
+- In **Ask AI**, open **Close Reading** above the chat. **Guided close reading** starts with a map, then covers the first section or paragraph. PDFs marked **Book** in the Library also support chapter-by-chapter reading. **Autonomous close reading** runs the full analysis. Choose **Save notes** to export completed notes as Markdown.
+- Ask AI can work on several readings at once. Send a question, switch reading tabs, and ask about the next PDF. Each reading keeps its own draft, progress messages, and answers.
+- Ask AI uses the requested chapter or PDF page range and displays headings, lists, and tables with clickable PDF citations. If a chapter's boundaries are unclear, specify a range such as `PDF pages 15–27`.
+- Selecting a PDF on the right brings its reading into focus in Claims, Notes, and Library. Claims save under the PDF you are reading even when the left pane shows a different collection.
 - In **Notes**, click **Draft notes with AI** beside **New note** to draft note titles and content with AI. Open a PDF and choose the pages to read. Review the claims, explanations, supporting excerpts, and editable tags. **Add more with AI** sends the current drafts and saved notes from the same PDF to your selected provider to help avoid repeated claims. **Save to Notes** adds each draft as a separate note with a linked claim. Click the supporting excerpt to open the claim and highlight the passage in the PDF.
 - In **Library**, click **Date added** to sort PDFs by when you imported them. Readings without a recorded import date have a blank cell.
 - Open the book icon in the PDF toolbar to use the **Reading guide**. Choose an article or chapter plan and a reading goal. The guide saves your draft and uses the same questions when preparing a prompt for Ask AI.

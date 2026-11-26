@@ -261,6 +261,19 @@ _STREAM = {}          # token -> {"r": reasoning so far, "c": content so far, "d
 _STREAM_LOCK = threading.Lock()
 
 
+def _register_stream(model):
+    token = os.urandom(8).hex()
+    state = {"r": "", "c": "", "done": False, "error": "", "model": model}
+    cutoff = time.monotonic() - 600
+    with _STREAM_LOCK:
+        expired = [key for key, value in _STREAM.items()
+                   if value.get("finished_at", cutoff) < cutoff]
+        for key in expired:
+            del _STREAM[key]
+        _STREAM[token] = state
+    return token, state
+
+
 class _Blob(ctypes.Structure):
     _fields_ = [("n", ctypes.c_ulong), ("p", ctypes.POINTER(ctypes.c_ubyte))]
 
@@ -886,12 +899,7 @@ class Api:
 
     def ai_stream(self, messages_json, model=""):
         if model.startswith('profile:'):
-            tok = os.urandom(8).hex()
-            st = {'r': '', 'c': '', 'done': False, 'error': '', 'model': model}
-            with _STREAM_LOCK:
-                _STREAM[tok] = st
-                if len(_STREAM) > 12:
-                    _STREAM.pop(next(iter(_STREAM)), None)
+            tok, st = _register_stream(model)
 
             def profile_run():
                 try:
@@ -901,6 +909,7 @@ class Api:
                 except Exception as e:
                     st['error'] = str(e)[:300]
                 finally:
+                    st['finished_at'] = time.monotonic()
                     st['done'] = True
 
             threading.Thread(target=profile_run, daemon=True).start()
@@ -927,12 +936,7 @@ class Api:
             want = c.get("model") or _AI_DEFAULT_MODEL
         body = json.dumps({"model": want, "messages": msgs[-14:], "temperature": 0.3,
                            "max_tokens": _AI_MAX_TOKENS, "stream": True}).encode("utf-8")
-        tok = os.urandom(8).hex()
-        st = {"r": "", "c": "", "done": False, "error": "", "model": want}
-        with _STREAM_LOCK:
-            _STREAM[tok] = st
-            while len(_STREAM) > 20:  # a page that died mid-stream must not leak buffers
-                _STREAM.pop(next(iter(_STREAM)), None)
+        tok, st = _register_stream(want)
 
         def run():
             fin = ""
@@ -978,6 +982,7 @@ class Api:
                     st["error"] = ("the model used its whole token budget on reasoning and wrote no answer"
                                    if fin == "length" else "the model sent an empty reply")
                 st["finish"] = fin
+                st["finished_at"] = time.monotonic()
                 st["done"] = True
 
         threading.Thread(target=run, daemon=True).start()
