@@ -16,8 +16,11 @@ Zotero keeps your PDFs and highlights, but it does not draw a graph of how the c
 
 If you already have 2.6.4, close Claim Viewer and run the refreshed 2.6.4 installer over your existing installation. The app checks for newer versions, so this refresh is a manual download.
 
-- In **Ask AI**, open **Close Reading** above the chat. **Guided close reading** maps the open PDF and starts at its first substantive unit. Read by section or paragraph, or by chapter for PDFs marked **Book** in the Library. **Autonomous close reading** runs all three passes together. Choose **Save notes** to export completed notes as Markdown. The workflow is adapted from [Paper Close Reading by Delores Lin](https://github.com/Delores-Lin/paper-close-reading).
+- In **Ask AI**, open **Close Reading** above the chat. **Guided close reading** maps the open PDF and starts at its first substantive unit. Read by section, paragraph, or PDF page, or by chapter for PDFs marked **Book** in the Library. **Autonomous close reading** runs all three passes together. Choose **Save notes** to export completed notes as Markdown. The workflow is adapted from [Paper Close Reading by Delores Lin](https://github.com/Delores-Lin/paper-close-reading).
 - Ask AI can work on several readings at once. Send a question, switch reading tabs, and ask about the next PDF. Each reading keeps its own draft, progress messages, and answers.
+- Click **Map the book** or type it in Guided close reading to build an overview from the table of contents, PDF bookmarks, and selected pages.
+- To start Guided close reading at a specific page, open **Close Reading**, choose **By page**, enter the **PDF page**, and click **Read page**. You can skip the map, continue with **Next page**, or use the picker to jump again.
+- Ask AI reads long books in smaller page groups and splits a group further if it times out. When the provider rate limits requests, Ask AI waits before retrying. If a long book request still stalls, click **Resume reading** to continue from the evidence already collected during the current app session.
 - Ask AI uses the requested chapter or PDF page range and displays headings, lists, and tables with clickable PDF citations. If a chapter's boundaries are unclear, specify a range such as `PDF pages 15–27`.
 - Selecting a PDF on the right brings its reading into focus in Claims, Notes, and Library. Claims save under the PDF you are reading even when the left pane shows a different collection.
 - In **Notes**, click **Draft notes with AI** beside **New note** to draft note titles and content with AI. Open a PDF and choose the pages to read. Review the claims, explanations, supporting excerpts, and editable tags. **Add more with AI** sends the current drafts and saved notes from the same PDF to your selected provider to help avoid repeated claims. **Save to Notes** adds each draft as a separate note with a linked claim. Click the supporting excerpt to open the claim and highlight the passage in the PDF.
@@ -54,6 +57,7 @@ If you already have 2.6.4, close Claim Viewer and run the refreshed 2.6.4 instal
 - Claim Viewer has a new Windows app icon.
 - Adding a claim to an existing note opens the selected note, including the first or only match.
 - OCR makes scanned text selectable in the reader and keeps word positions when you reopen the PDF. Rescan pages processed by an older build to save their positions.
+- Ask AI uses saved OCR text on scanned pages and the PDF text layer on other pages. It restores spaces in quotations when the same passage is verified against the source.
 
 For future updates, set the same version in `update_service.py` and `ClaimViewer.iss`, then attach `ClaimViewer-Setup-X.Y.Z.exe` to the public, stable GitHub release tagged `vX.Y.Z`.
 

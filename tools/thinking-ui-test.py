@@ -16,6 +16,7 @@ const nk=text=>text.toLowerCase().replace(/[^a-z0-9]/g,'');
 const excerpt='The paper compares trade policy across two cases.';
 const pdf={id:'fixture',text:'[p.1] '+excerpt,k:[nk(excerpt)]};
 const aiId=()=> 'fixture',aiLoad=async()=>pdf,aiTitle=()=> 'Fixture';
+const meta=()=>({type:'article'});
 let jump;const aiGo=(id,page,quote)=>{jump={id,page,quote}};
 const histOf=()=>history,aiSave=()=>{},aiClearBtn=()=>{},aiPin=()=>{},aiTrimLoads=()=>{};
 const aiChatControls=()=>{$('aisend').disabled=AI.pending.has(aiId())};
