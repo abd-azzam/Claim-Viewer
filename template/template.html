@@ -75,7 +75,7 @@ dialog.ask.ocrbox{box-sizing:border-box;width:min(430px,calc(100% - 24px));max-w
   border:1.5px solid var(--ctl);border-radius:3px;cursor:pointer}
 #rt #hpop button:hover,#hpop button:hover{border-color:var(--acc);transform:none}
 #rabar #rav{height:28px;max-width:190px;min-width:0;border:1px solid var(--ctl);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit;font-size:12px;padding:0 4px;cursor:pointer}#rd .pg{position:relative;margin:6px auto;background:#fff}#rd canvas{display:block}.textLayer{position:absolute;inset:0;overflow:hidden;line-height:1;z-index:2}
-#rd .pg{isolation:isolate}.hl{position:absolute;z-index:1;mix-blend-mode:multiply;background:var(--hc);pointer-events:none}.hl.on{outline:2px solid var(--acc);outline-offset:-2px}.qm{position:absolute;z-index:1;pointer-events:none;border-radius:2px;transform:scaleY(1.15);transform-origin:top;mix-blend-mode:multiply;background:rgba(255,214,79,.45)}:root[data-theme=dark] .qm{mix-blend-mode:normal;background:rgba(255,214,79,.26)}
+#rd .pg{isolation:isolate}.hl{position:absolute;z-index:1;mix-blend-mode:multiply;background:var(--hc);pointer-events:none}.hl.on{outline:2px solid var(--acc);outline-offset:-2px}.qm{position:absolute;z-index:1;pointer-events:none;border-radius:3px;mix-blend-mode:multiply;background:rgba(255,214,79,.45)}.qm.est{transform:scaleY(1.15);transform-origin:top}:root[data-theme=dark] .qm{mix-blend-mode:normal;background:rgba(255,214,79,.26)}
 #rt{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:0 6px 6px}#rt[hidden]{display:none}
 #rt button{padding:4px 10px;border:1px solid var(--ctl);border-radius:4px;background:var(--bg);color:var(--ink);font:inherit;cursor:pointer}
 #hs{gap:4px}.sw{display:inline-flex;gap:6px;align-items:center}.sw button{width:22px;height:22px;padding:0;border:2px solid var(--ctl);border-radius:50%;cursor:pointer}#rt .sw button{width:14px;height:14px;min-width:14px;min-height:14px;padding:0;border-width:1.5px;box-sizing:border-box;border-radius:3px}
@@ -4986,9 +4986,34 @@ const hitHL=e=>[...rd.querySelectorAll(".hl")].find(h=>{const r=h.getBoundingCli
 const flash=g=>{rd.querySelectorAll(".hl.on").forEach(e=>e.classList.remove("on"));let f;rd.querySelectorAll(".hl").forEach(e=>{if(g&&e._m.g===g){e.classList.add("on");f=f||e}});return f};
 const nk=s=>s.toLowerCase().replace(/[^a-z0-9]/g,"");
 // outline the clicked claim's quote on its page: the baked yellow marks every claim of the page alike, so it cannot say which one was clicked
+rd.addEventListener("pointerdown",e=>{if(e.button===0)rd.querySelectorAll(".qm").forEach(q=>q.remove())});  // a click anywhere in the PDF dismisses the citation outline
+// The outline follows the text layer's own glyph boxes (a DOM Range), so it sits exactly on the words. The estimate from
+// font size and baseline drew thin bars under each line; it stays only for a page whose text layer never arrives.
+const quoteBoxes=(tl,pgEl,qk)=>{
+ let P="";const at=[],w=document.createTreeWalker(tl,NodeFilter.SHOW_TEXT);
+ for(let t;(t=w.nextNode());)[...t.data].forEach((ch,o)=>{const k=nk(ch);if(k.length===1){P+=k;at.push([t,o])}});
+ let i=P.indexOf(qk);if(i<0){i=P.indexOf(qk.slice(0,40));if(i<0)return null}
+ const e=Math.min(i+qk.length,P.length)-1,r=document.createRange();r.setStart(at[i][0],at[i][1]);r.setEnd(at[e][0],at[e][1]+1);
+ const pb=pgEl.getBoundingClientRect(),L=[];
+ for(const c of r.getClientRects()){if(c.width<1||c.height<1)continue;
+  const l=L.find(x=>Math.min(x.b,c.bottom)-Math.max(x.t,c.top)>Math.min(x.b-x.t,c.height)*.4);  // a superscript joins its line instead of making its own bar
+  if(l){l.x0=Math.min(l.x0,c.left);l.x1=Math.max(l.x1,c.right);l.t=Math.min(l.t,c.top);l.b=Math.max(l.b,c.bottom)}else L.push({t:c.top,b:c.bottom,x0:c.left,x1:c.right})}
+ return L.length?L.map(l=>({x:(l.x0-pb.left)/pb.width*100,y:(l.t-pb.top)/pb.height*100,w:(l.x1-l.x0)/pb.width*100,h:(l.b-l.t)/pb.height*100})):null;
+};
 window.markQuote=async(id,pages,quote)=>{rd.querySelectorAll(".qm").forEach(e=>e.remove());if(cur!==id||!docC||!quote)return 0;
  const qk=nk(quote);if(qk.length<12)return 0;
+ const show=(pgEl,n,B,est)=>{B.forEach(r=>{const d=document.createElement("div");d.className="qm"+(est?" est":"");
+   d.style.cssText=`left:calc(${r.x}% - 2px);top:calc(${r.y}% - 1px);width:calc(${r.w}% + 4px);height:calc(${r.h}% + 2px)`;pgEl.append(d)});
+  rd.scrollTop=Math.max(0,pgEl.offsetTop-rd.offsetTop+B[0].y/100*pgEl.offsetHeight-rd.clientHeight/3);
+  // the scroll handler would relabel from the page at the top edge, which is the previous page
+  // when the quote sits low on its page. The chip said page n, so the label says page n.
+  if(pgn){lastPg=n;pgn.value=n+" / "+docC.numPages}
+  return B.length};
  for(const n of pages){const pgEl=rd.querySelector(`.pg[data-n="${n}"]`);if(!pgEl)continue;if(!pgEl._v&&pgEl._ensure){await pgEl._ensure();if(cur!==id||!pgEl._v)return 0}
+  if(!pgEl.querySelector(".textLayer"))rd.scrollTop=Math.max(0,pgEl.offsetTop-rd.offsetTop);  // bring it on screen so its text layer is drawn
+  let tl;for(let k=0;k<80&&cur===id&&pgEl.isConnected&&!(tl=pgEl.querySelector(".textLayer"));k++)await new Promise(r=>setTimeout(r,50));
+  if(cur!==id)return 0;
+  const B=tl&&quoteBoxes(tl,pgEl,qk);if(B)return show(pgEl,n,B,false);
   const tc=await(await docC.getPage(n)).getTextContent();if(cur!==id)return 0;
   let P="";const at=[];  // at[j] = [item, offset in the item] for the j-th letter or digit of the page
   tc.items.forEach(it=>[...it.str].forEach((ch,o)=>{const k=nk(ch);if(k.length===1){P+=k;at.push([it,o])}}));
@@ -4998,12 +5023,7 @@ window.markQuote=async(id,pages,quote)=>{rd.querySelectorAll(".qm").forEach(e=>e
    let a=o,b=o+1;if(j===i)while(a>0&&!/\s/.test(S[a-1]))a--;if(j===e)while(b<S.length&&!/\s/.test(S[b]))b++;  // letter widths are only estimated: the two ends snap to whole words so the block never stops mid-word
    cx.font=`${h}px ${tc.styles[it.fontName]?.fontFamily||"sans-serif"}`;const tot=cx.measureText(S).width||1,W=it.width*v.scale,xa=t[4]+cx.measureText(S.slice(0,a)).width/tot*W,xb=t[4]+cx.measureText(S.slice(0,b)).width/tot*W,l=L.find(r=>Math.abs(r.y-y)<h/2);
    if(l){l.x0=Math.min(l.x0,xa);l.x1=Math.max(l.x1,xb)}else L.push({y,h,x0:xa,x1:xb})}
-  L.forEach(r=>{const d=document.createElement("div");d.className="qm";d.style.cssText=`left:${r.x0/v.width*100}%;top:${r.y/v.height*100}%;width:${(r.x1-r.x0)/v.width*100}%;height:${r.h/v.height*100}%`;pgEl.append(d)});
-  rd.scrollTop=Math.max(0,pgEl.offsetTop-rd.offsetTop+L[0].y-rd.clientHeight/3);
-  // the scroll handler would relabel from the page at the top edge, which is the previous page
-  // when the quote sits low on its page. The chip said page n, so the label says page n.
-  if(pgn){lastPg=n;pgn.value=n+" / "+docC.numPages}
-  return L.length}
+  return show(pgEl,n,L.map(r=>({x:r.x0/v.width*100,y:r.y/v.height*100,w:(r.x1-r.x0)/v.width*100,h:r.h/v.height*100})),true)}
  return 0};
 // ---- read aloud: one sentence at a time, everything else on the page blurs out.
 // The voice is a neural one from the app (edge-tts); the browser's own voice sounds robotic.
