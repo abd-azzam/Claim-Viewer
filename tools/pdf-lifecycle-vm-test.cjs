@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
 const template=fs.readFileSync('C:/Apps/ClaimViewer/template/template.html','utf8');
 const lifecycle=template.slice(template.indexOf('let pageObserver='),template.indexOf('const zoom=async'));
-const show=template.slice(template.indexOf('window.showPdf=async(id,pg)=>'),template.indexOf('const toast=(m,top,ms)=>'));
+const show=template.slice(template.indexOf('window.showPdf=async('),template.indexOf('const toast=(m,top,ms)=>'));
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}};
 const tick=async()=>{for(let i=0;i<12;i++)await Promise.resolve()};
 class Element{

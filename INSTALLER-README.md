@@ -4,7 +4,7 @@ Windows desktop library for PDFs, claims, notes, research chat and Word citation
 
 ## Install
 
-1. Run **ClaimViewer-Setup-2.6.4.exe**. Python is not required.
+1. Run **ClaimViewer-Setup-2.6.5.exe**. Python is not required.
 2. Keep the suggested folder, or choose a writable folder. Upgrades retain the previous installation folder.
 3. Setup installs Microsoft Edge WebView2 if missing. That step needs an internet connection.
 4. For desktop Word, select **Add Claim Viewer to Microsoft Word's ribbon**. Save documents and close Word before continuing. Approve the Windows administrator prompt for the Word component.
@@ -14,6 +14,15 @@ Requirements: Windows 10 x64 (1809 or later) or Windows 11. Word integration is 
 
 The installer includes an empty library, offline PDF assets, the app and Word component. It excludes the developer's PDFs, claims, conversations, API keys and local Word credentials. This release is unsigned; verify the download source and compare the adjacent SHA256 file before sharing or installing it.
 
+## Changes in 2.6.5
+
+- A **Citations** tab shows whom your readings cite: an author's Universe, People, Find texts, a **Persons map** (each cited person chapter by chapter), **Schools** (groups of persons and the texts between them), and **Add or edit**.
+- Add a citation by hand, or push **Read with AI** on the pages open in the reader. A citation is kept only when its quote is on its page.
+- The AI can sort the persons in the Persons map by kind, mark names the text never introduces, and suggest schools and their members.
+- Claim cards in **Main** (formerly List) show the citations their quote holds.
+- Importing a PDF that is already in the Library is refused by content, whatever its file name.
+- While an Ask AI answer loads, the send button stops it.
+
 ## Changes in 2.6.4
 
 If you already have 2.6.4, close Claim Viewer and run the refreshed 2.6.4 installer over your existing installation. The app checks for newer versions, so this refresh is a manual download.
@@ -21,7 +30,10 @@ If you already have 2.6.4, close Claim Viewer and run the refreshed 2.6.4 instal
 - In **Ask AI**, open **Close Reading** above the chat. **Guided close reading** starts with a map, then reads by section, paragraph, or PDF page. PDFs marked **Book** in the Library also support chapter-by-chapter reading. **Autonomous close reading** runs the full analysis. Choose **Save notes** to export completed notes as Markdown.
 - Ask AI can work on several readings at once. Send a question, switch reading tabs, and ask about the next PDF. Each reading keeps its own draft, progress messages, and answers.
 - Click **Map the book** or type it in Guided close reading to build an overview from the table of contents, PDF bookmarks, and selected pages.
-- To start Guided close reading at a specific page, open **Close Reading**, choose **By page**, enter the **PDF page**, and click **Read page**. You can skip the map, continue with **Next page**, or use the picker to jump again.
+- To map a specific span, open **Close Reading** in Guided mode, enter a PDF page or range such as `23–27`, and click **Map pages**. This works with every Guided reading pace.
+- Ask AI places visuals beside important source-backed explanations, including explanations of selected passages. It uses diagrams, comparisons, and charts where the PDF supports them and shows verified excerpts as evidence cards for other cited points. Visuals use the same answer request across models and link to the PDF. Click **Visualize** to request a standalone visual for the current page or the page range named in your question.
+- Ask AI groups repeated references to the same PDF page under one clickable superscript per paragraph or list item.
+- In Guided close reading, choose **By page**, enter a PDF page or a range such as `23–27`, and click **Start reading**. **Next page** advances one page at a time and stops at the end of the selected range.
 - Ask AI reads long books in smaller page groups and splits a group further if it times out. When the provider rate limits requests, Ask AI waits before retrying. If a long book request still stalls, click **Resume reading** to continue from the evidence already collected during the current app session.
 - Ask AI uses the requested chapter or PDF page range and displays headings, lists, and tables with clickable PDF citations. If a chapter's boundaries are unclear, specify a range such as `PDF pages 15–27`.
 - Selecting a PDF on the right brings its reading into focus in Claims, Notes, and Library. Claims save under the PDF you are reading even when the left pane shows a different collection.
@@ -39,7 +51,7 @@ If you already have 2.6.4, close Claim Viewer and run the refreshed 2.6.4 instal
 - In a note, choose a collection in **Add Link**, then search for a note in that collection.
 - Notes with matching filters stay visible even when their parent note is filtered out. Newly created notes use the active reading or collection.
 - OpenCode Go has its own provider preset, model catalog, and session header. The OpenCode preset uses the separate pay-as-you-go catalog. To refresh the list, select the saved provider in **Settings > AI**, click **Load available models**, then save. A model listed in one catalog may be unavailable in the other.
-- Ask AI keeps passage explanations brief and uses the requested page when one is specified. It omits paragraphs without verified excerpts. Choose Fast or More complete citation checking in the composer.
+- Ask AI stays focused on the selected passage and uses the requested page when one is specified. It omits paragraphs without verified excerpts. Choose Fast or More complete citation checking in the composer.
 - Citation jumps preserve PDF zoom when the viewer was hidden behind Ask AI.
 - All five graph views offer AI drafting with review before saving.
 - If Start shows two Claim Viewer shortcuts, open the one for the updated installation and check **Settings > About** for version 2.6.3. Older Program Files builds may lack OpenCode Go support. Back up or migrate their library before removing an old installation.
@@ -56,8 +68,9 @@ If you already have 2.6.4, close Claim Viewer and run the refreshed 2.6.4 instal
 - Word repair restarts the citation service, and **Settings > Tutorial** opens the expanded guide.
 
 - Adding a claim to an existing note opens the selected note, including the first or only match.
-- OCR makes scanned text selectable in the reader and keeps word positions when you reopen the PDF. Rescan pages processed by an older build to save their positions.
+- Scan OCR repairs the selected pages in the PDF file. It preserves their appearance as page images and replaces the broken text with selectable OCR text. Claim Viewer keeps the original PDF beside the repaired file with the suffix `.original.pdf`.
 - Ask AI uses saved OCR text on scanned pages and the PDF text layer on other pages. It restores spaces in quotations when the same passage is verified against the source.
+- Ask AI automatically writes in plain, direct language and explains each quotation beside its citation. It keeps the saved chat history without a fixed turn limit and continues long replies when the provider reports an output limit. Individual requests still use a limited amount of recent context.
 - OCR shows the page being scanned and when it is writing text into the PDF. The scan options wrap to fit the dialog.
 - The left pane toggle sits beside the theme button and the right toggle stays in the upper-right corner.
 - AI Settings lists OpenAI and Claude (Anthropic). Each provider uses its own API key.
@@ -102,7 +115,7 @@ Citations use native CITATION fields; bibliography uses BIBLIOGRAPHY. Add biblio
 
 Use Settings' backup action before updating. Save and close Word. Run the new installer into the existing app folder. Library, PDFs and local state are preserved. First launch refreshes the interface from the installed template while retaining embedded research data; `index.html.previous` keeps the prior page.
 
-Compare the installer hash from `Get-FileHash .\ClaimViewer-Setup-2.6.4.exe -Algorithm SHA256` with `ClaimViewer-Setup-2.6.4.exe.sha256` supplied alongside it.
+Compare the installer hash from `Get-FileHash .\ClaimViewer-Setup-2.6.5.exe -Algorithm SHA256` with `ClaimViewer-Setup-2.6.5.exe.sha256` supplied alongside it.
 
 Settings' **Open data folder** action locates your data. A legacy Program Files executable can use another folder through `data-root.txt`. Library deletions update counts and retain recovery files in `data/deleted-readings`. Restore manually with the app closed, or restore a backup; copying back only a PDF does not restore its library record.
 

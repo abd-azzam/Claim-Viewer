@@ -12,6 +12,15 @@ Read a PDF, save passages as claims, tag them, connect them to other readings, k
 
 Zotero keeps your PDFs and highlights, but it does not draw a graph of how the claims across your readings fit together, and it has no place for your own reading notes. Word can produce a citation, but not the sentence the citation rests on. This is a small viewer that does the reading, the tagging, the notes, the graph, the chat and the Word citation in one place. It was built with Claude Code and with Hermes (connected to DeepSeek Flash), under my supervision.
 
+## Changes in 2.6.5
+
+- A **Citations** tab shows whom your readings cite: an author's Universe, People, Find texts, a **Persons map** (each cited person chapter by chapter), **Schools** (groups of persons and the texts between them), and **Add or edit**.
+- Add a citation by hand, or push **Read with AI** on the pages open in the reader. A citation is kept only when its quote is on its page.
+- The AI can sort the persons in the Persons map by kind, mark names the text never introduces, and suggest schools and their members.
+- Claim cards in **Main** (formerly List) show the citations their quote holds.
+- Importing a PDF that is already in the Library is refused by content, whatever its file name.
+- While an Ask AI answer loads, the send button stops it.
+
 ## Changes in 2.6.4
 
 If you already have 2.6.4, close Claim Viewer and run the refreshed 2.6.4 installer over your existing installation. The app checks for newer versions, so this refresh is a manual download.
@@ -19,7 +28,10 @@ If you already have 2.6.4, close Claim Viewer and run the refreshed 2.6.4 instal
 - In **Ask AI**, open **Close Reading** above the chat. **Guided close reading** maps the open PDF and starts at its first substantive unit. Read by section, paragraph, or PDF page, or by chapter for PDFs marked **Book** in the Library. **Autonomous close reading** runs all three passes together. Choose **Save notes** to export completed notes as Markdown. The workflow is adapted from [Paper Close Reading by Delores Lin](https://github.com/Delores-Lin/paper-close-reading).
 - Ask AI can work on several readings at once. Send a question, switch reading tabs, and ask about the next PDF. Each reading keeps its own draft, progress messages, and answers.
 - Click **Map the book** or type it in Guided close reading to build an overview from the table of contents, PDF bookmarks, and selected pages.
-- To start Guided close reading at a specific page, open **Close Reading**, choose **By page**, enter the **PDF page**, and click **Read page**. You can skip the map, continue with **Next page**, or use the picker to jump again.
+- To map a specific span, open **Close Reading** in Guided mode, enter a PDF page or range such as `23–27`, and click **Map pages**. This works with every Guided reading pace.
+- Ask AI places visuals beside important source-backed explanations, including explanations of selected passages. It uses diagrams, comparisons, and charts where the PDF supports them and shows verified excerpts as evidence cards for other cited points. Visuals use the same answer request across models and link to the PDF. Click **Visualize** to request a standalone visual for the current page or the page range named in your question.
+- Ask AI groups repeated references to the same PDF page under one clickable superscript per paragraph or list item.
+- In Guided close reading, choose **By page**, enter a PDF page or a range such as `23–27`, and click **Start reading**. **Next page** advances one page at a time and stops at the end of the selected range.
 - Ask AI reads long books in smaller page groups and splits a group further if it times out. When the provider rate limits requests, Ask AI waits before retrying. If a long book request still stalls, click **Resume reading** to continue from the evidence already collected during the current app session.
 - Ask AI uses the requested chapter or PDF page range and displays headings, lists, and tables with clickable PDF citations. If a chapter's boundaries are unclear, specify a range such as `PDF pages 15–27`.
 - Selecting a PDF on the right brings its reading into focus in Claims, Notes, and Library. Claims save under the PDF you are reading even when the left pane shows a different collection.
@@ -37,7 +49,7 @@ If you already have 2.6.4, close Claim Viewer and run the refreshed 2.6.4 instal
 - In a note, choose a collection in **Add Link**, then search for a note in that collection.
 - Notes with matching filters stay visible even when their parent note is filtered out. Newly created notes use the active reading or collection.
 - OpenCode Go has its own provider preset, model catalog, and session header. The OpenCode preset uses the separate pay-as-you-go catalog. To refresh the list, select the saved provider in **Settings > AI**, click **Load available models**, then save. A model listed in one catalog may be unavailable in the other.
-- Ask AI keeps passage explanations brief and uses the requested page when one is specified. It omits paragraphs without verified excerpts. Choose Fast or More complete citation checking in the composer.
+- Ask AI stays focused on the selected passage and uses the requested page when one is specified. It omits paragraphs without verified excerpts. Choose Fast or More complete citation checking in the composer.
 - Citation jumps preserve PDF zoom when the viewer was hidden behind Ask AI.
 - All five graph views offer AI drafting with review before saving.
 - If Start shows two Claim Viewer shortcuts, open the one for the updated installation and check **Settings > About** for version 2.6.3. Older Program Files builds may lack OpenCode Go support. Back up or migrate their library before removing an old installation.
@@ -56,8 +68,9 @@ If you already have 2.6.4, close Claim Viewer and run the refreshed 2.6.4 instal
 - About shows the installed version. Check for Updates checks GitHub on startup and downloads verified installers for newer stable releases. An in-app notice opens the update page when an installer is ready.
 - Claim Viewer has a new Windows app icon.
 - Adding a claim to an existing note opens the selected note, including the first or only match.
-- OCR makes scanned text selectable in the reader and keeps word positions when you reopen the PDF. Rescan pages processed by an older build to save their positions.
+- Scan OCR repairs the selected pages in the PDF file. It preserves their appearance as page images and replaces the broken text with selectable OCR text. Claim Viewer keeps the original PDF beside the repaired file with the suffix `.original.pdf`.
 - Ask AI uses saved OCR text on scanned pages and the PDF text layer on other pages. It restores spaces in quotations when the same passage is verified against the source.
+- Ask AI automatically writes in plain, direct language and explains each quotation beside its citation. It keeps the saved chat history without a fixed turn limit and continues long replies when the provider reports an output limit. Individual requests still use a limited amount of recent context.
 
 For future updates, set the same version in `update_service.py` and `ClaimViewer.iss`, then attach `ClaimViewer-Setup-X.Y.Z.exe` to the public, stable GitHub release tagged `vX.Y.Z`.
 
@@ -185,7 +198,7 @@ The same views in a light palette; the scheme is chosen in Settings > Appearance
 
 ## Install
 
-1. Download [`ClaimViewer-Setup-2.6.4.exe`](https://github.com/abd-azzam/Claim-Viewer/releases/latest) and run it. Python is not required.
+1. Download [`ClaimViewer-Setup-2.6.5.exe`](https://github.com/abd-azzam/Claim-Viewer/releases/latest) and run it. Python is not required.
 2. Keep the suggested folder, or choose a writable one. Upgrades retain the previous installation folder.
 3. Setup installs Microsoft Edge WebView2 if it is missing. That step needs an internet connection.
 4. For desktop Word, select **Add Claim Viewer to Microsoft Word's ribbon**. Save documents and close Word before continuing, and approve the Windows administrator prompt.
@@ -193,7 +206,7 @@ The same views in a light palette; the scheme is chosen in Settings > Appearance
 
 Requirements: Windows 10 x64 (1809 or later) or Windows 11. Word integration is optional and requires desktop Word for Windows, Office 2016 or later, with bibliography styles installed.
 
-The installer carries an empty library, the offline PDF assets, the app and the Word component. It excludes the developer's PDFs, claims, conversations, API keys and local Word credentials. Reading and organizing work offline. AI, DOI lookup and online text-to-speech need their services; optional OCR needs Tesseract installed separately. Compare the hash from `Get-FileHash .\ClaimViewer-Setup-2.6.4.exe -Algorithm SHA256` with the `.sha256` file supplied alongside it.
+The installer carries an empty library, the offline PDF assets, the app and the Word component. It excludes the developer's PDFs, claims, conversations, API keys and local Word credentials. Reading and organizing work offline. AI, DOI lookup and online text-to-speech need their services; optional OCR needs Tesseract installed separately. Compare the hash from `Get-FileHash .\ClaimViewer-Setup-2.6.5.exe -Algorithm SHA256` with the `.sha256` file supplied alongside it.
 
 **Windows SmartScreen.** The exe and the installer are unsigned, so the first run stops at *Windows protected your PC*. Only continue if the SHA256 matches: click **More info**, then **Run anyway**. Builds that you make yourself show the same prompt.
 

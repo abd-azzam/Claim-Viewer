@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const source=fs.readFileSync(require('path').join(__dirname,'../template/template.html'),'utf8');
 class Element{
- constructor(){this.children=[];this.textContent='';this.style={};this.classList={remove(){}};this.isConnected=false;}
+ constructor(){this.children=[];this.textContent='';this.style={};this.classList={_s:new Set(),remove(...c){c.forEach(x=>this._s.delete(x))},add(...c){c.forEach(x=>this._s.add(x))},toggle(c,on){on=on===undefined?!this._s.has(c):!!on;if(on)this._s.add(c);else this._s.delete(c);return on},contains(c){return this._s.has(c)}};this.isConnected=false;}
  append(...nodes){for(const n of nodes){n.parent=this;this.children.push(n);n.isConnected=this.isConnected;}}
  appendChild(n){this.append(n);}
  replaceChildren(...nodes){for(const n of this.children){n.parent=null;n.isConnected=false;}this.children=[];this.append(...nodes);}
@@ -11,7 +11,7 @@ class Element{
 }
 const elements={ailog:new Element(),aisend:new Element(),aiin:{value:''},aimodel:{options:[{value:'mock'},{value:'other'}],value:'mock'}};elements.ailog.isConnected=true;
 let id='A',release;const held=new Promise(r=>release=r);let polls=0;
-const ctx={AI:{hist:{},logs:{},pending:new Set(),restoring:new Map(),drafts:new Map()},document:{createElement:()=>new Element()},$:key=>elements[key],aiId:()=>id,
+const ctx={AI:{hist:{},logs:{},pending:new Set(),stops:new Map(),restoring:new Map(),drafts:new Map()},document:{createElement:()=>new Element()},$:key=>elements[key],aiId:()=>id,
  meta:key=>({type:key==="Book"?"book":"article"}),ocrHydrate:async()=>null,
  aiClearBtn(){},aiSave(){},histOf:key=>ctx.AI.hist[key]||(ctx.AI.hist[key]=[]),aiLoad:async()=>({text:'[p.1] A passage.',pages:['A passage.']}),
  aiTrimLoads(){},aiTitle:key=>key,aiModelPick:()=>elements.aimodel.value,aiPin(){},aiTrace:async text=>text,
@@ -161,14 +161,16 @@ for(const [start,end] of [['const aiLine=','// Follow the newest'],['const aiThi
  console.log('PASS: chapter bookmarks limit input and missing boundaries request a PDF page range');
  ctx.pywebview.api.ai_stream=async input=>{
    const messages=JSON.parse(input);
-   assert(messages[0].content.includes('one short paragraph'));
+   assert(messages[0].content.includes('Explain only the selected quotation'));
+   assert(messages[0].content.includes('Explain every quotation in plain language'));
+   assert(messages[0].content.includes('Skip em dashes'));
    assert(messages.at(-1).content.includes('Chapter 1 conclusion'));
    assert(!messages.at(-1).content.includes('Chapter 1 opening'));
    return {ok:true,token:'passage'};
  };
  await vm.runInContext('aiSend("Explain this passage from page 2: An excerpt.")',ctx);
  assert.equal(ctx.AI.hist.A.at(-1).role,'assistant');
- console.log('PASS: passage explanations request one short paragraph and use only the requested page');
+ console.log('PASS: passage explanations apply the writing and quotation rules and use only the requested page');
  let finishFirst,finishSecond;
  const first=new Promise(resolve=>{finishFirst=resolve});
  const second=new Promise(resolve=>{finishSecond=resolve});
@@ -191,13 +193,13 @@ for(const [start,end] of [['const aiLine=','// Follow the newest'],['const aiThi
  id='Long book';
  const long=vm.runInContext('aiSend("Long question")',ctx);
  await new Promise(r=>setImmediate(r));
- assert.equal(elements.aisend.disabled,true);
+ assert.equal(elements.aisend.classList.contains('busy'),true);
  assert(elements.ailog.children.some(n=>n.textContent==='Reading part 1 of 2…'));
  await vm.runInContext('aiSend("Duplicate question")',ctx);
  assert.equal(ctx.AI.hist[id].length,1);
  elements.aiin.value='Draft for the long book';
  id='Short PDF';await vm.runInContext('aiLogSync()',ctx);
- assert.equal(elements.aisend.disabled,false);
+ assert.equal(elements.aisend.classList.contains('busy'),false);
  assert.equal(elements.aiin.value,'');
  assert(!elements.ailog.children.some(n=>n.textContent.includes('Reading part')));
  elements.aimodel.value='other';
@@ -205,12 +207,12 @@ for(const [start,end] of [['const aiLine=','// Follow the newest'],['const aiThi
  await new Promise(r=>setImmediate(r));
  assert.deepEqual(started,['long','short']);
  finishFirst();await long;
- assert.equal(elements.aisend.disabled,true,'Finishing another chat must not unlock this one');
+ assert.equal(elements.aisend.classList.contains('busy'),true,'Finishing another chat must not unlock this one');
  assert.equal(ctx.AI.hist['Long book'].at(-1).content,'Long result');
  assert(!elements.ailog.children.some(n=>n.answer==='Long result'));
  id='Long book';await vm.runInContext('aiLogSync()',ctx);
  assert.equal(elements.aiin.value,'Draft for the long book');
- assert.equal(elements.aisend.disabled,false);
+ assert.equal(elements.aisend.classList.contains('busy'),false);
  finishSecond();await short;
  assert.equal(ctx.AI.hist['Short PDF'].at(-1).content,'Short result');
  assert(!elements.ailog.children.some(n=>n.answer==='Short result'));
@@ -294,17 +296,19 @@ for(const [start,end] of [['const aiLine=','// Follow the newest'],['const aiThi
  assert(!complete.includes('Detail 25.'));
  console.log('PASS: More complete repairs later details within its request budget');
  const run=code=>vm.runInContext(code,ctx);
- for(const name of ['aiflow','aigranularity','aichapterpace','aiflowstep','ainotes','aipagenumber'])elements[name]={dataset:{}};
- const readPageButton={};
- elements.aiflowpage={querySelector:()=>readPageButton};
+ for(const name of ['aiflow','aigranularity','aichapterpace','aiflowstep','ainotes','aipagenumber','aiflowread','aiflowmap'])elements[name]={dataset:{}};
+ const readPageButton=elements.aiflowread;
+ elements.aiflowpage={};
  elements.aiflowpanel={hidePopover(){}};
- elements.aipagenumber.reportValidity=()=>true;
+ elements.aipagenumber.setCustomValidity=message=>{elements.aipagenumber.validationMessage=message};
+ elements.aipagenumber.reportValidity=()=>!elements.aipagenumber.validationMessage;
+ const workspace=fs.readFileSync(require('path').join(__dirname,'../lib/workspace.js'),'utf8');
+ run(workspace.slice(workspace.indexOf('function sectionPages('),workspace.indexOf('function openNewNote(')));
  run(source.slice(source.indexOf('$("aiflowpage").onsubmit='),source.indexOf('$("ainotes").onclick=')));
  const step=()=>elements.aiflowstep.onclick({target:elements.aiflowstep});
- const pickPage=page=>{
+ const pickPage=(page,submitter=readPageButton)=>{
    elements.aipagenumber.value=String(page);
-   elements.aipagenumber.valueAsNumber=page;
-   return elements.aiflowpage.onsubmit({preventDefault(){},currentTarget:elements.aiflowpage});
+   return elements.aiflowpage.onsubmit({preventDefault(){},currentTarget:elements.aiflowpage,submitter});
  };
  id='Paper';
  ctx.aiLoad=async()=>ctx.pdf;
@@ -436,7 +440,8 @@ for(const [start,end] of [['const aiLine=','// Follow the newest'],['const aiThi
  console.log('PASS: typed page 23 reads only page 23, and an explicit guided start continues with page 24');
  id='Manual page selection';
  run('aiFlowModes.set(aiId(), "guided"); aiFlowSync()');
- assert.equal(elements.aiflowpage.hidden,true);
+ assert.equal(elements.aiflowpage.hidden,false);
+ assert.equal(readPageButton.hidden,true);
  elements.aigranularity.value='page';
  run('aiFlowSync()');
  assert.equal(elements.aiflowpage.hidden,false);
@@ -458,6 +463,152 @@ for(const [start,end] of [['const aiLine=','// Follow the newest'],['const aiThi
  assert.equal(elements.aiflowstep.textContent,'Synthesize and critique');
  assert.equal(elements.aiflowpage.hidden,false,'The picker remains available after the final page');
  console.log('PASS: the Guided page picker skips mapping, enforces PDF bounds and resumes from the selected page');
+ const beforeRange=requests.length;
+ await pickPage('25–23');
+ assert.match(elements.aipagenumber.validationMessage,/ascending range/);
+ await pickPage('299-301');
+ assert.equal(requests.length,beforeRange);
+ assert(ctx.AI.logs[id].some(node=>node.textContent.includes('ascending PDF page range from 1 to 300')));
+ directPages.length=0;
+ response='Page 23. [p.23: "Evidence specific to page 23."]';
+ await pickPage('23–25');
+ assert.deepEqual(directPages,[23]);
+ assert.deepEqual(Array.from(ctx.AI.hist[id].at(-1).flow.pageRange),[23,25]);
+ id='Other tab';run('aiFlowSync()');
+ id='Manual page selection';run('aiFlowSync()');
+ response='Page 24. [p.24: "Evidence specific to page 24."]';
+ await step();
+ response='Page 25. [p.25: "Evidence specific to page 25."]';
+ await step();
+ assert.equal(requests.at(-1).length,2,'Range pages do not use unrelated prior turns');
+ assert.equal(elements.aiflowstep.textContent,'Range complete');
+ assert.equal(elements.aiflowstep.disabled,true);
+ assert.equal(readPageButton.disabled,false);
+ await step();
+ assert.deepEqual(directPages,[23,24,25],'The selected range stops before page 26');
+ console.log('PASS: the Guided range picker validates both endpoints and stops at the last selected page');
+ id='Book';
+ run('aiFlowSync()');
+ assert.equal(elements.aigranularity.value,'chapter');
+ directPages.length=0;
+ const mapPages={id:'aiflowmap'};
+ const beforeInvalidMap=requests.length;
+ await pickPage('299-301',mapPages);
+ assert.equal(requests.length,beforeInvalidMap,'An invalid map span never reaches the provider');
+ response='The opening. [p.23: "Evidence specific to page 23."]\n\n[[close-reading:next-pages=1-1]]';
+ await pickPage('23-25',mapPages);
+ assert.deepEqual(directPages,[23,24,25],'A scoped book map reads every selected page and never samples other chapters');
+ assert.match(requests.at(-1)[0].content,/map only PDF pages 23 through 25/i);
+ const mapFlow=ctx.AI.hist.Book.at(-1).flow;
+ assert.equal(mapFlow.action,'map');
+ assert.deepEqual(Array.from(mapFlow.mapRange),[23,25]);
+ assert(!mapFlow.nextPages,'A map cannot direct the reader to a page outside the chosen span');
+ elements.aigranularity.value='page';
+ run('aiFlowSync()');
+ response='PDF page 23. [p.23: "Evidence specific to page 23."]';
+ await step();
+ assert.deepEqual(directPages,[23,24,25,23],'Read first page falls back to the beginning of the mapped span');
+ assert.deepEqual(Array.from(ctx.AI.hist.Book.at(-1).flow.pageRange),[23,25]);
+ console.log('PASS: a scoped book map and its first page stay within the selected PDF range');
  console.log('PASS: page pace loads one PDF page per step, advances in order, and handles empty pages');
  console.log('PASS: Guided reading starts with the mapped opening, follows the selected pace, and supports scoped book chapters');
+ id='Long response';
+ ctx.aiLoad=async()=>({pages:['Evidence.'],text:'[p.1] Evidence.'});
+ ctx.aiTrace=async text=>text;
+ const chunks=Array.from({length:6},(_,i)=>'Point '+(i+1)+'.');
+ let sent=0;
+ const checkRequest=input=>{
+   const messages=JSON.parse(input);
+   assert.match(messages[0].content,/Explain every quotation in plain language/);
+   if(sent)assert.match(messages.at(-1).content,/Continue exactly where/);
+   return sent++;
+ };
+ ctx.pywebview.api.ai_stream=async input=>({ok:true,token:String(checkRequest(input))});
+ ctx.pywebview.api.ai_stream_poll=async token=>({ok:true,done:true,c:chunks[+token],finish:+token<5?'length':'stop'});
+ await run('aiSend("Give a detailed explanation")');
+ assert.equal(sent,6);
+ assert.equal(ctx.AI.hist[id].at(-1).content,chunks.join(' '));
+ sent=0;
+ ctx.pywebview.api.ai_stream=undefined;
+ ctx.pywebview.api.ai_chat=async input=>{
+   const i=checkRequest(input);
+   return {ok:true,text:chunks[i],finish:i<5?'length':'stop'};
+ };
+ await run('aiSend("Give another detailed explanation")');
+ assert.equal(sent,6);
+ assert.equal(ctx.AI.hist[id].at(-1).content,chunks.join(' '));
+ const history=Object.fromEntries(Array.from({length:401},(_,i)=>[i,[]]));
+ history[0]=Array.from({length:4001},()=>({role:'user',content:'Saved turn'}));
+ let saved;
+ const saveStart=source.indexOf('const AIK='),saveEnd=source.indexOf('// The chat reads',saveStart);
+ vm.runInNewContext(source.slice(saveStart,saveEnd)+'aiSave()',{
+   AI:{hist:{}},store:{get(){return JSON.stringify(history);},set(key,value){saved=JSON.parse(value);}}
+ });
+ assert.equal(Object.keys(saved).length,401);
+ assert.equal(saved[0].length,4001);
+ console.log('PASS: streamed and one-shot replies continue past the old limit and long chat histories stay saved');
+ id='Quick visual';
+ ctx.curSrc=()=>id;
+ ctx.currentPdfPage=()=>3;
+ const visualPages=[];
+ ctx.aiPageText=async(_,page)=>{
+   visualPages.push(page);
+   return 'The authors report 12 cases and 8 comparisons.';
+ };
+ const diagram={type:'bars',title:'Evidence overview',summary:'The study reports more cases than comparisons.',unit:'count',
+   items:[
+     {label:'Cases',detail:'The study reports 12 cases.',page:3,quote:'The authors report 12 cases',value:12},
+     {label:'Comparisons',detail:'The study reports 8 comparisons.',page:3,quote:'8 comparisons.',value:8}
+   ]};
+ let visualCalls=0;
+ ctx.pywebview.api.ai_chat=async input=>{
+   visualCalls++;
+   assert.match(JSON.parse(input).at(-1).content,/\[p\.3\]/);
+   return {ok:true,text:JSON.stringify(diagram)};
+ };
+ await run('aiSend("Visualize the current page",null,true)');
+ assert.equal(visualCalls,1);
+ assert.deepEqual(visualPages,[3]);
+ assert.equal(ctx.AI.hist[id].at(-1).visual.type,'bars');
+ diagram.items[1].value=9;
+ await run('aiSend("Visualize PDF page 3",null,true)');
+ assert.equal(visualCalls,2,'Unverified visuals must not trigger another provider request');
+ assert.equal(ctx.AI.hist[id].at(-1).role,'user');
+ console.log('PASS: visuals require one provider call on the PDF page requested and reject numbers absent from the cited excerpt');
+ id='Automatic visual';
+ elements.aimodel.value='other';
+ ctx.aiModelPick=()=>elements.aimodel.value;
+ ctx.aiLoad=async()=>({pages:['The first policy spread after the reform. The second policy retained its original rules.'],
+   text:'[p.1] The first policy spread after the reform. The second policy retained its original rules.'});
+ const answer='The first policy reached more places. [p.1: "The first policy spread after the reform."]\n\nThe second policy kept the same rules. [p.1: "The second policy retained its original rules."]';
+ const layout={type:'compare',title:'How the two policies changed',summary:'The policies changed in different ways.',
+   items:[
+     {label:'First policy',detail:'It spread after reform.',page:1,quote:'The first policy spread after the reform.'},
+     {label:'Second policy',detail:'It kept its original rules.',page:1,quote:'The second policy retained its original rules.'}
+   ]};
+ let structured=true,autoCalls=0;
+ ctx.pywebview.api.ai_chat=async (input,model)=>{
+   autoCalls++;
+   assert.equal(model,'other');
+   assert.match(JSON.parse(input)[0].content,/include a visual by default/i);
+   return {ok:true,text:answer+(structured?'\n\n```claim-visual\n'+JSON.stringify(layout)+'\n```':'')};
+ };
+ await run('aiSend("Explain the two policies")');
+ assert.equal(autoCalls,1);
+ assert.equal(ctx.AI.hist[id].at(-1).content,answer);
+ assert.equal(ctx.AI.hist[id].at(-1).visual.type,'compare');
+ assert.equal(ctx.AI.hist[id].at(-1).visualInAnswer,true);
+ structured=false;
+ await run('aiSend("Compare the policies again")');
+ assert.equal(autoCalls,2);
+ assert.equal(ctx.AI.hist[id].at(-1).visual.length,2);
+ assert(ctx.AI.hist[id].at(-1).visual.every(visual=>visual.type==='evidence'&&visual.items.length===1));
+ ctx.pywebview.api.ai_chat=async input=>{
+   assert.match(JSON.parse(input)[0].content,/selected passage/);
+   return {ok:true,text:answer.split('\n\n')[0]};
+ };
+ ctx.aiPageText=async()=>ctx.aiLoad().then(pdf=>pdf.pages[0]);
+ await run('aiSend("Explain this passage from page 1: The first policy spread after the reform.")');
+ assert.equal(ctx.AI.hist[id].at(-1).visual.type,'evidence','A single cited passage explanation gets a visual');
+ console.log('PASS: normal replies include source-checked visuals with structured and text-only models using the same request');
 })().catch(e=>{console.error(e);process.exitCode=1});
