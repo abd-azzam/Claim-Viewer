@@ -3581,7 +3581,9 @@ const HC={b:"#6ec1ff",y:"#ffe14d",p:"#ffab40",g:"#7ee08a",r:"#ff6b6b"},HN={b:"bl
 const swHTML=Object.keys(HC).map(k=>`<button type="button" data-c="${k}" aria-label="Highlight ${HN[k]}: ${HM[k]}" title="${HN[k]}: ${HM[k]}" style="background:${HC[k]}"></button>`).join("");
 const HL=()=>{try{return JSON.parse(localStorage.getItem("cv:hl")||"{}")}catch(e){return{}}},saveHL=o=>{try{localStorage.setItem("cv:hl",JSON.stringify(o))}catch(e){}};
 const mkHL=m=>{const e=document.createElement("div");e.className="hl";e._m=m;e.style.cssText=`left:${m.x}%;top:${m.y}%;width:${m.w}%;height:${m.h}%;--hc:${HC[m.c]}`;return e};
-let pageObserver=null,pdfLoad=null,pdfLayoutWidth=0;
+let pageObserver=null,pdfLoad=null,pdfLayoutWidth=0,RW=null;
+// One worker for every PDF the reader opens: starting a worker per document cost about 170 ms on each switch.
+const readerWorker=()=>!pdfjsLib.PDFWorker?undefined:RW&&!RW.destroyed?RW:(RW=new pdfjsLib.PDFWorker({name:"reader"}));
 const renderTasks=new Set();
 function clearPages(){
  ++bt;if(pageObserver){pageObserver.disconnect();pageObserver=null}
@@ -3850,7 +3852,7 @@ $("phint")&&($("phint").hidden=true);const my=++tok;
  if(!buf){forgetPage(id);lpn.className="warn";lpn.textContent="PDF not found in the pdf folder. Use Library > PDF on a folder to add it.";return fallback(id,pg)}
  lpn.className="";lpn.textContent="Select text in the PDF, then right-click to add a claim";if(cur===id&&!rd.hidden)return scroll(pg);
  cur=id;f.hidden=true;rd.hidden=false;rd.innerHTML="";
- try{const loading=pdfjsLib.getDocument({data:new Uint8Array(buf.slice(0))});pdfLoad=loading;const doc=await loading.promise;if(my!==tok){await doc.destroy();return}pdfLoad=null;
+ try{const loading=pdfjsLib.getDocument({data:new Uint8Array(buf.slice(0)),worker:readerWorker()});pdfLoad=loading;const doc=await loading.promise;if(my!==tok){await doc.destroy();return}pdfLoad=null;
   docC=doc;curBuf=buf;Z=1;pg=Math.max(1,Math.min(+pg||1,doc.numPages));lastPg=pg;lastPgId=id;savePage();await ocrHydrate(id);if(my!==tok)return;await build(pg);if(my!==tok)return;showPage();rt.hidden=false}
  catch(e){if(my!==tok)return;releaseReader();cur="";lpn.className="warn";lpn.textContent="The reader could not open this PDF"+(/worker/i.test(String(e&&e.message))?" (lib/pdf.worker.min.js is missing)":"")+". It is open in a plain frame instead.";fallback(id,pg)}};
 window.cvIdle=()=>{window.closeReadingGuide?.();++tok;savePage();releaseReader();cur="";lastPgId="";rt.hidden=true;rd.hidden=true;f.hidden=true;f.removeAttribute("src");$("phint")&&($("phint").hidden=false);if(document.body.classList.contains("rtai"))aiLogSync()};  // leave the pane empty instead of parsing a new PDF
@@ -5229,7 +5231,7 @@ $("ranext").onclick=()=>raStep(1);
 $("rastop").onclick=raStop;
 // ---- OCR: Tesseract reads the page pixels, so a PDF with a broken text layer still gives clean
 // sentences and exact word boxes. Cached per reading so a page is scanned once.
-const OCR={by:{},busy:false,repairing:false};
+const OCR={by:{},none:new Set(),busy:false,repairing:false};
 const ocrKey=id=>"cv:ocr:"+id;
 const ocrLoad=id=>{if(OCR.by[id])return OCR.by[id];try{const s=store.get(ocrKey(id));if(s){const d=JSON.parse(s);if(d&&typeof d==="object")return OCR.by[id]=d}}catch(e){}return null};
 function paintOcrLayer(page,ocr){
@@ -5275,7 +5277,7 @@ const ocrScan=async(id,pages,onPage,replacePage)=>{
   OCR.busy=true;const got=[];
   try{
     await ocrHydrate(id);
-    OCR.by[id]=OCR.by[id]||{};
+    OCR.by[id]=OCR.by[id]||{};OCR.none.delete(id);
     for(const [i,n] of want.entries()){
       if(docC!==doc)break;
       onPage?.(n,i);
@@ -5307,6 +5309,7 @@ const ocrScan=async(id,pages,onPage,replacePage)=>{
 // Read both the older plain text cache and saved pages with word positions.
 const ocrHydrate=async id=>{
   if(!id||(OCR.by[id]&&Object.keys(OCR.by[id]).length))return OCR.by[id]||null;
+  if(OCR.none.has(id))return null;  // asked once already and it has no OCR: no bridge call on every open
   let saved=null;
   try{
     if(window.pywebview&&pywebview.api&&pywebview.api.load_ocr)saved=await pywebview.api.load_ocr(id);
@@ -5314,7 +5317,7 @@ const ocrHydrate=async id=>{
   if(!saved||!Object.keys(saved).length){
     try{const t=store.get(ocrKey(id));if(t)saved=JSON.parse(t)}catch(e){}
   }
-  if(!saved||typeof saved!=="object")return null;
+  if(!saved||typeof saved!=="object"||!Object.keys(saved).length){OCR.none.add(id);return null}
   const m={};
   for(const n in saved){
     const v=saved[n];

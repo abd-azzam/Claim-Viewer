@@ -257,6 +257,7 @@ def state_put(key, value):
         _STATE["worker"].start()
     return {"ok": True, "bytes": len(value) if isinstance(value, str) else 0, "file": STATE_JSON}
 
+_OCR_CACHE = {}       # {"stamp": mtime_ns of ocr.json, "data": parsed file}
 _STREAM = {}          # token -> {"r": reasoning so far, "c": content so far, "done", "error"}
 _STREAM_LOCK = threading.Lock()
 
@@ -586,9 +587,13 @@ class Api:
 
     def load_ocr(self, rid):
         try:
-            with open(os.path.join(ROOT, "ocr.json"), encoding="utf-8") as fh:
-                allm = json.load(fh)
-            d = allm.get(str(rid)) if isinstance(allm, dict) else None
+            p = os.path.join(ROOT, "ocr.json")
+            stamp = os.stat(p).st_mtime_ns
+            if _OCR_CACHE.get("stamp") != stamp:  # parsed once per change of the file, not on every PDF open
+                with open(p, encoding="utf-8") as fh:
+                    allm = json.load(fh)
+                _OCR_CACHE.update(stamp=stamp, data=allm if isinstance(allm, dict) else {})
+            d = _OCR_CACHE["data"].get(str(rid))
             return d if isinstance(d, dict) else {}
         except Exception:
             return {}
