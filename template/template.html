@@ -143,7 +143,7 @@ body:has(dialog[open]) #hl,body:has(dialog[open]) #hr{display:none!important}  /
 #libtbl td input{width:100%;min-width:60px;font:inherit;font-size:12.5px;color:var(--ink);
   background:transparent;border:0;padding:3px 4px;border-radius:4px}
 #libtbl td input:hover{background:var(--bg)}#libtbl td input:focus{outline:1px solid var(--acc);background:var(--bg)}
-#libtbl td .ttl{min-width:210px;font-weight:500}.es{min-width:300px}#libtbl td .yr{min-width:52px}#libtbl td .au{min-width:120px}
+#libtbl td .ttl{min-width:210px;font-weight:500}.es{min-width:300px}.off{width:64px}#libtbl td .yr{min-width:52px}#libtbl td .au{min-width:120px}
 #libtbl td.pdfcell{width:20px;padding:0 2px;text-align:center}
 #libtbl .pdficon{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;
   border:0;border-radius:4px;background:transparent;color:var(--mute);cursor:pointer;vertical-align:middle}
@@ -1166,11 +1166,29 @@ function claimKeys(c){
   return(c.section.length?c.section:["(no section)"]).map(s=>c.srcTitle.slice(0,24)+" | "+s);
 }
 const stCls={exact:"ok",anchored:"warn",ambiguous:"warn",failed:"bad"};
+// Printed page = PDF page + the reading's offset, so people see the page printed in the book or article.
+// The offset is typed in Library (Page offset), found from the PDF's page labels, or taken from a journal "pages" range.
+function pageOffset(src){const m=((LIB.items[src]||{}).meta)||{},o=String(m.pageOffset==null?"":m.pageOffset).trim();
+  if(/^-?\d+$/.test(o))return +o;
+  const r=String(m.pages||"").match(/^\s*(\d+)\s*[-\u2013\u2014]\s*\d+/);return r&&m.type!=="book"?+r[1]-1:0}  // a book's "pages" is its length, not a first page
+function printedNum(src,pdf){const n=+pdf;if(!(n>0))return null;const o=pageOffset(src),p=n+o;return o&&p>=1?p:null}  // null: no printed page is known
+function printedPages(c){const pdf=(c.pdf_page||[]).map(Number).filter(n=>n>0),ex=String(c.cite_page||"").replace(/^pp?\.\s*/i,"").trim();
+  if(ex&&ex!==pdf.join(", ")&&ex!==String(pdf[0]))return{text:ex,pdf:pdf.join(", "),known:true};  // the ledger's own page wins unless it only repeats the PDF page
+  const pr=pdf.map(n=>printedNum(c.src,n));
+  return pr.length&&pr.every(Boolean)?{text:pr.join(", "),pdf:pdf.join(", "),known:true}:{text:pdf.join(", "),pdf:pdf.join(", "),known:false}}
+const pageLabel=c=>{const p=printedPages(c);return p.known?`p. ${p.text} \u00b7 PDF ${p.pdf}`:p.pdf?`PDF p.${p.pdf}`:"no page"};
+// A PDF with page labels tells us the offset itself. A typed offset is never overwritten, and a PDF outside the Library is left alone.
+async function detectOffset(id,doc){try{const it=LIB.items[id];if(!it||String((it.meta||{}).pageOffset==null?"":it.meta.pageOffset).trim()!=="")return;
+  const labels=await doc.getPageLabels();if(!Array.isArray(labels))return;
+  const i=labels.findIndex(l=>/^\d+$/.test(String(l||"")));if(i<0)return;
+  const o=+labels[i]-(i+1);if(!o)return;
+  metaSet(id,"pageOffset",String(o));metaSave(id);if(typeof drawLibTable==="function")drawLibTable();
+  toast("Page labels found: PDF page "+(i+1)+" is printed page "+labels[i]+". You can change this in Library.")}catch(e){}}
 function card(c){  // `now` keeps extractor-only fields (gist, factor, outcome, tags, section) off imported claims
 
   const cpBtn=`<button type="button" class="pg cpb" data-copy="1" title="Copy this claim with (author, year, p. xx)">Copy</button>`;
   const cp=String(c.cite_page||"").replace(/^pp?\.\s*/i,"");  // some ledgers already store "p. 80"
-  const pg=c.pdf_page.length?`${cpBtn} <span class="pg"${cp&&cp!==String(c.pdf_page[0])?` title="PDF page ${c.pdf_page.map(esc).join(", ")}"`:""}>${cp&&cp!==String(c.pdf_page[0])?`p. ${esc(cp)} · PDF ${c.pdf_page.map(esc).join(", ")}`:`PDF p.${c.pdf_page.map(esc).join(", ")}`}</span>`:`${cpBtn} <span class="pg">no page</span>`;
+  const pp=printedPages(c),pg=c.pdf_page.length?`${cpBtn} <span class="pg"${pp.known?` title="PDF page ${esc(pp.pdf)}"`:""}>${esc(pageLabel(c))}</span>`:`${cpBtn} <span class="pg">no page</span>`;
   const tags=c.role.map(r=>`<span class="tag q">${esc(ROLE()[r]||r)}</span>`).concat((c.subrole||[]).filter(s=>subOf(s)[1]&&c.role.includes(subOf(s)[0])).map(s=>`<span class="tag q" title="Sub-role">${esc((ROLE()[subOf(s)[0]]||subOf(s)[0])+" \u203a "+subOf(s)[1])}</span>`));
   (c.pathway||[]).forEach(p=>tags.push(`<span class="tag">${esc(VB.pathways[p]||p)}</span>`));
   const now=c.status==="user"?c:null;  // imported claims carry extractor fields the app never writes; do not dress them up as tags
@@ -2013,7 +2031,7 @@ const zkRenderList=()=>{ZKCM=null;zkFillFilters();
     const P=zkPassage(n),pg=n.page||(P.n&&P.n.page)||null,inh=!!pg&&!n.page&&P.from!==id;
     const heirs=pg&&zkOwnPassage(n)?kidsOf(id).filter(k=>{const kn=zkNote(k);return kn&&!zkOwnPassage(kn)&&zkPassage(kn).from===id}):[];
     return `<div class="zkc${id===zkSel?" sel":""}${kid?" kid":""}" data-zk="${esc(id)}" data-d="${d}" tabindex="0"${kid?` style="margin-left:${26*d}px"`:""}><div>${nk?`<button type="button" class="zexp" data-exp="${esc(id)}" aria-expanded="${open}" title="${open?"Hide":"Show"} ${nk} child note${nk===1?"":"s"}">${open?"\u25be":"\u25b8"}</button>`:""}<b>${esc(numOf(id))}</b><span class="zt">${esc(n.title||"(untitled)")}</span></div>
-      <div class="zs">${n.kind==="section"?'<span class="tag">Section</span>':""}${pg?`<span class="tag${inh?" pgp2":""}" title="${inh?"passage of note "+esc(numOf(P.from))+" (this note has none of its own)":"page of this note's passage"}">p.${esc(pg)}${inh?" \u00b7 from "+esc(numOf(P.from)):""}</span>`:""}${heirs.map(h=>`<span class="tag" title="the passage above is also the one under note ${esc(numOf(h))}">child ${esc(numOf(h))}</span>`).join("")}${outs.slice(0,3).map(t=>chip(t,"out")).join("")}${outs.length>3?`<span class="tag">+${outs.length-3}</span>`:""}${ins.slice(0,3).map(t=>chip(t,"in")).join("")}${ins.length>3?`<span class="tag">+${ins.length-3}</span>`:""}${zkTags(n).map(t=>`<span class="tag">#${esc(t)}</span>`).join("")}${zkNest(n).map(t=>`<span class="tag">›${esc(t)}</span>`).join("")}</div></div>`};
+      <div class="zs">${n.kind==="section"?'<span class="tag">Section</span>':""}${pg?`<span class="tag${inh?" pgp2":""}" title="${inh?"passage of note "+esc(numOf(P.from))+" (this note has none of its own)":"page of this note's passage"}">p.${esc(printedNum(n.src||(P.n&&P.n.src),pg)||pg)}${inh?" \u00b7 from "+esc(numOf(P.from)):""}</span>`:""}${heirs.map(h=>`<span class="tag" title="the passage above is also the one under note ${esc(numOf(h))}">child ${esc(numOf(h))}</span>`).join("")}${outs.slice(0,3).map(t=>chip(t,"out")).join("")}${outs.length>3?`<span class="tag">+${outs.length-3}</span>`:""}${ins.slice(0,3).map(t=>chip(t,"in")).join("")}${ins.length>3?`<span class="tag">+${ins.length-3}</span>`:""}${zkTags(n).map(t=>`<span class="tag">#${esc(t)}</span>`).join("")}${zkNest(n).map(t=>`<span class="tag">›${esc(t)}</span>`).join("")}</div></div>`};
   const draw=(id,d)=>{let h=line(id,d);
     if(d<9&&(ZEXP.has(id)||(zkSel!==null&&zkSel!==id&&String(zkSel).startsWith(id))))  // the arrow rules; an open child keeps its parent branch visible
       kidsOf(id).forEach(k=>{h+=draw(k,d+1)});
@@ -2055,7 +2073,7 @@ const zkOpen=id=>{const n=zkNote(id);if(!n)return;
     const canLink=excerpt&&pn.src&&Number.isInteger(+pn.page)&&+pn.page>0;
     const quote=canLink?`<blockquote class="zkq"><a href="#list" data-zkpassage="${esc(P.from)}" title="Open this claim and find its passage in the PDF">${esc(pn.quote)}</a></blockquote>`:pn.quote?`<blockquote>${esc(pn.quote)}</blockquote>`:"";
     const claims=[...new Set([...(pn.claims||[]),...(pn.evidenceClaims||[])])].map(k=>{const c=all.find(x=>!x.del&&kc(x)===k);if(!c||!(c.quote||"").trim()||(canLink&&matchesDraftPassage(c,pn.src,pn.page,excerpt)))return "";
-      return `<blockquote class="zkq"><a href="#list" data-zkclaim="${esc(k)}" title="Open this claim and find its passage in the PDF">${esc(c.quote)}</a>${c.pdf_page&&c.pdf_page.length?` <span class="pgp">p.${esc(c.pdf_page.join(", "))}</span>`:""}${ownP?`<button type="button" class="zkunlink" data-zkunlink="${esc(k)}" title="Take this claim out of the note" aria-label="Remove claim from note">\u00d7</button>`:""}</blockquote>`}).join("");
+      return `<blockquote class="zkq"><a href="#list" data-zkclaim="${esc(k)}" title="Open this claim and find its passage in the PDF">${esc(c.quote)}</a>${c.pdf_page&&c.pdf_page.length?` <span class="pgp">p.${esc(printedPages(c).text)}</span>`:""}${ownP?`<button type="button" class="zkunlink" data-zkunlink="${esc(k)}" title="Take this claim out of the note" aria-label="Remove claim from note">\u00d7</button>`:""}</blockquote>`}).join("");
     const heirs=heir.length?`<div class="zheir">This passage is also the one under ${heir.map(h=>`<a data-zk-jump="${esc(h)}" title="open note ${esc(h)}">note ${esc(zkLabels().get(h)||h)}</a>`).join(", ")}</div>`:"";
     return `<div class="zsrc"><div>${ownTag}<b>${esc(srcName)}</b>${pn.page?" \u00b7 page "+esc(pn.page)+(pn.pageEnd?"\u2013"+esc(pn.pageEnd):""):""}</div>${heads?`<div class="zsrc-actions">${heads}</div>`:""}${quote}${claims}${heirs}</div>`;
   })();
@@ -2567,7 +2585,7 @@ const roleClaims=(pill,x,y)=>{const src=pill.dataset.src,rows=pill.dataset.ids.s
   if(rows.length===1)return goClaim(src,rows[0].id);
   if(!rows.length)return;
   const d=document.createElement("div");d.id="zmenu";d.setAttribute("role","menu");
-  d.innerHTML=rows.map(c=>`<button type="button" role="menuitem" data-id="${esc(c.id)}"><b>${esc(String(c.gist||c.quote||c.id).slice(0,80))}</b><span>PDF p.${esc((c.pdf_page||[]).join(", ")||"?")}</span></button>`).join("");
+  d.innerHTML=rows.map(c=>`<button type="button" role="menuitem" data-id="${esc(c.id)}"><b>${esc(String(c.gist||c.quote||c.id).slice(0,80))}</b><span>${esc(pageLabel(c))}</span></button>`).join("");
   document.body.appendChild(d);
   const r=d.getBoundingClientRect();
   d.style.left=Math.max(8,Math.min(x,innerWidth-r.width-8))+"px";d.style.top=Math.max(8,Math.min(y,innerHeight-r.height-8))+"px";
@@ -2606,9 +2624,7 @@ const cardCopy=c=>{const t=String(c.srcTitle||c.title||"");
   let au=t.split(/\s+-\s+/)[0]||"";                       // "Bateman - ..." -> "Bateman"
   const ym=au.match(/\s*\((?:19|20)\d{2}\)\s*$/);if(ym)au=au.slice(0,ym.index).trim();  // "Alami (2023)" -> "Alami"
   const y=(t.match(/\b(19|20)\d{2}\b/)||[])[0];           // the year may sit in the title, not the author part
-  const pg=c.cite_page||c.pdf_page;  // page number: cite_page (string) or pdf_page (array); either counts
-  const p=Array.isArray(pg)&&pg.length?Math.min(...pg.map(Number).filter(n=>n>0))
-    :(typeof pg==="string"&&String(pg).trim())||(typeof pg==="number"?pg:null);
+  const pp=printedPages(c),p=String(pp.text||"").split(",")[0].trim()||null;  // the printed page when known, else the PDF page
   return (c.gist||c.quote||"")+` (${au}${y?", "+y:""}${p?", p. "+p:""})`};
 const cardMenu=document.createElement("div");cardMenu.id="cm2";cardMenu.hidden=true;
 cardMenu.innerHTML='<button type="button" class="cpc">Copy claim with citation</button>';
@@ -2679,7 +2695,7 @@ const addLink=l=>{const ex=l.to&&!srcs().some(s=>s.id===l.to)?`<option value="${
 // the claim, not just the reading: a link may point at one exact claim, with its paragraph
 const fillClaimOpts=(row,want)=>{const sel=row.querySelector(".lkc"),src=row.querySelector(".lkto").value;
   const cs=src?all.filter(c=>!c.del&&String(c.src)===String(src)):[];
-  sel.innerHTML='<option value="">(whole reading)</option>'+cs.map(c=>{const pg=(c.pdf_page&&c.pdf_page[0])||"";const q=(c.quote||"").replace(/\s+/g," ").slice(0,90);
+  sel.innerHTML='<option value="">(whole reading)</option>'+cs.map(c=>{const pg=String(printedPages(c).text||"").split(",")[0].trim();const q=(c.quote||"").replace(/\s+/g," ").slice(0,90);
     return `<option value="${esc(c.id)}"${want===c.id?" selected":""}>${pg?"p."+esc(pg)+" · ":""}${esc(q)}</option>`}).join("");
   sel.disabled=!cs.length;sel.title=cs.length?"Pick the exact claim this connection points at":"That reading has no claims yet"};
 const claimOf=l=>{if(!l||!l.c)return null;return all.find(c=>String(c.src)===String(l.to)&&String(c.id)===String(l.c))||null};
@@ -2848,7 +2864,7 @@ function drawLib(){const _p=performance.now();
 
 // ---- Library metadata: one row per reading, Zotero style. Fields live in LIB.items[id].meta and are
 // editable in place; anything missing is guessed from the title, which always carries author and year.
-const META_FIELDS=[["type","Type"],["author","Author"],["year","Year"],["title","Title"],["essence","Essence"],
+const META_FIELDS=[["type","Type"],["author","Author"],["year","Year"],["title","Title"],["essence","Essence"],["pageOffset","Page offset"],
   ["journal","Journal"],["volume","Volume"],["issue","Issue"],["pages","Pages"],["doi","DOI"],
   ["booktitle","Book title"],["editors","Editors"],["city","City"],["publisher","Publisher"],
   ["edition","Edition"],["isbn","ISBN"]];
@@ -3109,7 +3125,7 @@ function drawLibTable(){
     wireLibBox(box);return}
   const gaps=shown.filter(id=>{const m=meta(id);return !m.author||!m.year||!m.title}).length;
   const types=new Set(shown.map(id=>meta(id).type));
-  const cols=["type","pdf","title","essence","year","author"];  // essence: one line on what the reading says, shown on the Roles graph pills
+  const cols=["type","pdf","title","essence","year","author","pageOffset"];  // essence: one line on what the reading says, shown on the Roles graph pills
   [...types].forEach(t=>(TYPE_COLS[t]||[]).forEach(k=>{if(!cols.includes(k))cols.push(k)}));
   if(!cols.includes('doi'))cols.push('doi');
   cols.push('addedAt');
@@ -3133,7 +3149,7 @@ function drawLibTable(){
           +DOC_TYPES.map(([v,n])=>`<option value="${v}"${m.type===v?" selected":""}>${esc(n)}</option>`).join("")
           +`</select></td>`;
         if(k==='doi')return `<td><div class="doi-field"><input data-id="${esc(id)}" data-k="doi" value="${esc(m.doi||'')}" aria-label="DOI"><button type="button" class="doi-search" title="Find metadata by DOI" aria-label="Find metadata by DOI"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg></button></div></td>`;
-        return `<td><input class="${k==="title"?"ttl":k==="year"?"yr":k==="author"?"au":k==="essence"?"es":""}" data-id="${esc(id)}" data-k="${k}" value="${esc(m[k]||"")}" aria-label="${lab}"${k==="essence"?' placeholder="What this reading says, in one line"':""}></td>`}).join("")+'</tr>'}).join("")
+        return `<td><input class="${k==="title"?"ttl":k==="year"?"yr":k==="author"?"au":k==="essence"?"es":k==="pageOffset"?"off":""}" data-id="${esc(id)}" data-k="${k}" value="${esc(m[k]||"")}" aria-label="${lab}"${k==="essence"?' placeholder="What this reading says, in one line"':k==="pageOffset"?' placeholder="0" inputmode="numeric" pattern="-?[0-9]*" title="Printed page = PDF page + this number. If PDF page 15 is printed page 1, type -14."':""}></td>`}).join("")+'</tr>'}).join("")
     +'</tbody></table>';
   wireLibBox(box);
 }
@@ -3160,7 +3176,7 @@ const wireLibBox=(box)=>{
       const t=e.target.closest("select[data-id]");
       if(t){metaSet(t.dataset.id,"type",t.value);metaSave(t.dataset.id);drawLibTable();return}
       const i=e.target.closest("input[data-id]");if(!i)return;
-      metaSet(i.dataset.id,i.dataset.k,i.value.trim());metaSave(i.dataset.id)});
+      metaSet(i.dataset.id,i.dataset.k,i.value.trim());metaSave(i.dataset.id);if(i.dataset.k==="pageOffset")render()});  // page labels on the cards follow the new offset
     box.addEventListener("contextmenu",e=>{const tr=e.target.closest("tr[data-id]");if(!tr)return;
       e.preventDefault();citeMenu(tr.dataset.id,e.clientX,e.clientY)});
     box.addEventListener("click",e=>{
@@ -3889,7 +3905,7 @@ $("phint")&&($("phint").hidden=true);const my=++tok;
  lpn.className="";lpn.textContent="Select text in the PDF, then right-click to add a claim";if(cur===id&&!rd.hidden)return scroll(pg);
  cur=id;f.hidden=true;rd.hidden=false;rd.innerHTML="";
  try{const loading=pdfjsLib.getDocument({data:new Uint8Array(buf.slice(0)),worker:readerWorker()});pdfLoad=loading;const doc=await loading.promise;if(my!==tok){await doc.destroy();return}pdfLoad=null;
-  docC=doc;curBuf=buf;Z=1;pg=Math.max(1,Math.min(+pg||1,doc.numPages));lastPg=pg;lastPgId=id;savePage();await ocrHydrate(id);if(my!==tok)return;await build(pg);if(my!==tok)return;showPage();rt.hidden=false}
+  docC=doc;curBuf=buf;Z=1;pg=Math.max(1,Math.min(+pg||1,doc.numPages));lastPg=pg;lastPgId=id;savePage();detectOffset(id,doc);await ocrHydrate(id);if(my!==tok)return;await build(pg);if(my!==tok)return;showPage();rt.hidden=false}
  catch(e){if(my!==tok)return;releaseReader();cur="";lpn.className="warn";lpn.textContent="The reader could not open this PDF"+(/worker/i.test(String(e&&e.message))?" (lib/pdf.worker.min.js is missing)":"")+". It is open in a plain frame instead.";fallback(id,pg)}};
 window.cvIdle=()=>{window.closeReadingGuide?.();++tok;savePage();releaseReader();cur="";lastPgId="";rt.hidden=true;rd.hidden=true;f.hidden=true;f.removeAttribute("src");$("phint")&&($("phint").hidden=false);if(document.body.classList.contains("rtai"))aiLogSync()};  // leave the pane empty instead of parsing a new PDF
 const toast=(m,top,ms)=>{let t=$("toast");if(!t){t=document.createElement("div");t.id="toast";t.setAttribute("aria-live","polite");document.body.append(t)}(document.fullscreenElement||document.body).append(t);noticeBase();t.textContent=m;t.classList.toggle('top',!!top);t.hidden=false;clearTimeout(t._h);t._h=setTimeout(()=>{t.hidden=true},ms||3500)};
@@ -4245,8 +4261,9 @@ const aiCite=(box,txt,D)=>{
   const chip=(el,pg,quote="")=>{
     if(!pg)return;
     const button=document.createElement("button");
-    button.type="button";button.className="aicite";button.textContent=String(pg);
-    button.title=quote?"Show the supporting passage on page "+pg:"Go to page "+pg;
+    const shown=printedNum(D.id,pg)||pg,also=shown!==pg?" (PDF page "+pg+")":"";  // the chip shows the printed page; the click still goes to the PDF page
+    button.type="button";button.className="aicite";button.textContent=String(shown);
+    button.title=(quote?"Show the supporting passage on page "+shown:"Go to page "+shown)+also;
     button.setAttribute("aria-label",button.title);
     button.dataset.q=quote;button.onclick=()=>aiGo(D.id,pg,quote,D);
     el.append(button);
