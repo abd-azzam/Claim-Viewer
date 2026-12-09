@@ -22,6 +22,7 @@ The installer includes an empty library, offline PDF assets, the app and Word co
 - Claim cards in **Main** (formerly List) show the citations their quote holds.
 - Importing a PDF that is already in the Library is refused by content, whatever its file name.
 - While an Ask AI answer loads, the send button stops it.
+- Ask AI no longer draws visuals beside its answers.
 
 ## Changes in 2.6.4
 
