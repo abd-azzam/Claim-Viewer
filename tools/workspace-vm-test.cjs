@@ -56,14 +56,14 @@ check('Question groups show linked claims and keep unassigned claims visible',()
  context.zkNote=id=>({...original(id),question:id==='a'?'How does it work?':'',claims:['s:1']});
  context.zkIds=()=>['a'];
  context.kc=c=>c.src+':'+c.id;
- state.set('cv:idea-group','question');
+ state.set('cv:idea-group','question');state.set('cv:idea-group:claims','question');  // notes and claim graphs keep separate choices
  assert.match(context.ideaMapSVG(['a','b']),/<title>How does it work\?<\/title>/);
  const svg=context.claimQuestionMap([{src:'s',id:'1',quote:'Evidence'},{src:'s',id:'2',quote:'Other claim'}]);
  assert.match(svg,/<title>How does it work\?<\/title>/);
  assert.match(svg,/<title>No question<\/title>/);
  assert.equal((svg.match(/data-question-claim/g)||[]).length,2);
  context.DATA={sources:[{id:'s',title:'Source PDF'}]};
- state.set('cv:idea-group','all');
+ state.set('cv:idea-group','all');state.set('cv:idea-group:claims','all');
  const combined=context.claimQuestionMap([{src:'s',id:'1',quote:'Evidence',tags:['Theory'],pathway:['Mechanism']}]);
  for(const label of ['How does it work?','Source PDF','Theory','Mechanism']) assert.ok(combined.includes('<title>'+label+'</title>'));
  assert.ok(vm.runInContext(`(()=>{
@@ -72,7 +72,8 @@ check('Question groups show linked claims and keep unassigned claims visible',()
    const leaf=ideaGroupBounds(ideaScene,keys[0]);
    return outer[0]<leaf[0]&&outer[1]<leaf[1]&&outer[2]>leaf[2]&&outer[3]>leaf[3];
  })()`,context));
- state.delete('cv:idea-group');
+ state.delete('cv:idea-group');state.delete('cv:idea-group:claims');
+ check('A Notes grouping choice does not turn the claim graphs into the idea map',()=>{state.set('cv:idea-group','source-topic');assert.equal(context.G.m,'L');assert.equal(vm.runInContext('ideaGroupMode()',context),'topic');context.G.m='Z';assert.equal(vm.runInContext('ideaGroupMode()',context),'source-topic');context.G.m='L';state.delete('cv:idea-group')});
  context.zkNote=original;
 });
 check("Note graph shows nested sub-tags and keeps notes in distinct groups",()=>{
