@@ -143,7 +143,7 @@ body:has(dialog[open]) #hl,body:has(dialog[open]) #hr{display:none!important}  /
 #libtbl td input{width:100%;min-width:60px;font:inherit;font-size:12.5px;color:var(--ink);
   background:transparent;border:0;padding:3px 4px;border-radius:4px}
 #libtbl td input:hover{background:var(--bg)}#libtbl td input:focus{outline:1px solid var(--acc);background:var(--bg)}
-#libtbl td .ttl{min-width:210px;font-weight:500}#libtbl td .yr{min-width:52px}#libtbl td .au{min-width:120px}
+#libtbl td .ttl{min-width:210px;font-weight:500}.es{min-width:300px}#libtbl td .yr{min-width:52px}#libtbl td .au{min-width:120px}
 #libtbl td.pdfcell{width:20px;padding:0 2px;text-align:center}
 #libtbl .pdficon{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;
   border:0;border-radius:4px;background:transparent;color:var(--mute);cursor:pointer;vertical-align:middle}
@@ -282,7 +282,7 @@ body.nol .top #hl{position:fixed;left:10px}
 #hr{right:10px}
 body.nol .bar,body.nol #gv{padding-left:46px}
 body.nor .bar{padding-right:46px}
-#gout .node,#gout .tnode,#gout .snode{cursor:pointer}
+#gout .node,#gout .tnode,#gout .snode{cursor:pointer}.rg .snode:focus-visible rect{stroke:var(--acc);stroke-width:2}.rg .snode:hover rect{stroke:var(--acc)}
 #gout .tnode:hover rect,#gout .snode:hover rect{stroke:var(--acc);stroke-width:2}
 #gout .node:hover circle{stroke:var(--acc);stroke-width:3}
 #gout .node rect{fill:var(--panel);stroke:var(--acc);stroke-width:1.5}
@@ -309,6 +309,7 @@ body.gz #znav{display:flex}
 #znav button{flex:0 0 auto;height:22px;min-height:0;padding:0 9px;font-size:11px;font-weight:400;color:var(--mute);background:var(--bg);border:1px solid var(--ctl);border-radius:5px}
 #znav button:hover{color:var(--ink);border-color:var(--acc)}
 #gout .node,#gout .snode,#gout .tnode{cursor:grab}
+#gout .rg .snode{cursor:pointer}#gout .rg .tnode{cursor:default}  /* Roles graph: the reading pills open claims and nothing there drags */
 #gout .snode.drag,#gout .tnode.drag{cursor:grabbing;opacity:.85;pointer-events:none}
 #gout .node.drag{cursor:grabbing;opacity:.9;pointer-events:none;filter:drop-shadow(0 6px 10px rgba(0,0,0,.45))}
 #gout .tnode.drop rect,#gout .snode.drop rect{stroke:var(--acc);stroke-width:3}
@@ -1272,12 +1273,15 @@ function lkLegend(){
 }
 $("lkc").onclick=e=>{if(e.target.closest("[data-more]")){LKALL=!LKALL;lkLegend();return}if(e.target.closest("[data-auto]")){LKAUTO=!LKAUTO;graph();return}const b=e.target.closest("button");if(!b)return;const r=$("rl");r.value=r.value===b.dataset.t?"":b.dataset.t;graph()};
 // related[j] = index into `all` (same order as build.py); sim = TF-IDF cosine, word overlap only, not meaning
+function claimInPdf(c){  // the reader opens on the claim and marks its quote
+  showPdf(c.src,pg0(c)).then(()=>{if(!c.hg&&window.markQuote)markQuote(c.src,c.pdf_page.map(Number).filter(n=>n>0),c.quote)});
+  if(c.hg){let t=0;const k=window._ft=(window._ft||0)+1;const iv=setInterval(()=>{if(window._ft!==k)return clearInterval(iv);const f=window.flashHL&&window.flashHL(c.hg);if(f){clearInterval(iv);setTimeout(async()=>{if(window._ft!==k)return;const g=window.flashHL(c.hg);g&&g.scrollIntoView({block:"center"});g&&window.healClaim&&window.healClaim(c,g._m.n)},400)}else if(++t>15)clearInterval(iv)},200)}
+}
 function open_(src,id){
   const c=all.find(x=>x.src===src&&x.id===id);if(!c)return;
   showAll();  // the target card may not be painted yet
   sel=src+id;
-  showPdf(src,pg0(c)).then(()=>{if(!c.hg&&window.markQuote)markQuote(src,c.pdf_page.map(Number).filter(n=>n>0),c.quote)});
-  if(c.hg){let t=0;const k=window._ft=(window._ft||0)+1;const iv=setInterval(()=>{if(window._ft!==k)return clearInterval(iv);const f=window.flashHL&&window.flashHL(c.hg);if(f){clearInterval(iv);setTimeout(async()=>{if(window._ft!==k)return;const g=window.flashHL(c.hg);g&&g.scrollIntoView({block:"center"});g&&window.healClaim&&window.healClaim(c,g._m.n)},400)}else if(++t>15)clearInterval(iv)},200)}
+  claimInPdf(c);
   render();
 }
 // centered dialog instead of the browser's confirm()/alert(); "don't ask again" is remembered per key
@@ -1527,11 +1531,12 @@ function graph(){
 function roleGraph(rows){  // one band per role: the role on top, a translucent wedge down to each side's readings
   if(!rows.length)return `<p class="count">No claims in this collection. Pick another Collection on the left, or add a claim from a PDF.</p>`;
   const RN=ROLE(),tOf=src=>{const t=((DATA.sources||[]).find(x=>x.id===src)||{}).title||src;return t.replace(/\s*[\u2013\u2014-]\s*.*$/,"")||t};
+  const eOf=src=>String(((LIB.items[src]||{}).meta||{}).essence||"").trim();  // what the reading says, typed in the Library; the title stands in until then
   const keys=[...new Set([...Object.keys(RN),...rows.flatMap(c=>c.role||[])])];  // a parent folder shows the roles its children use
-  const bands=keys.map(k=>({k,label:RN[k]||k,srcs:new Map()}));
-  rows.forEach(c=>(c.role||[]).forEach(r=>{const b=bands.find(x=>x.k===r);if(b)b.srcs.set(c.src,(b.srcs.get(c.src)||0)+1)}));
+  const bands=keys.map(k=>({k,label:RN[k]||k,srcs:new Map(),ids:new Map()}));
+  rows.forEach(c=>(c.role||[]).forEach(r=>{const b=bands.find(x=>x.k===r);if(b){b.srcs.set(c.src,(b.srcs.get(c.src)||0)+1);(b.ids.get(c.src)||b.ids.set(c.src,[]).get(c.src)).push(c.id)}}));
   const clipT=(t,n=32)=>t.length>n?t.slice(0,n-1)+"\u2026":t;
-  const PAD=48,TOP=70,ROW=34,RW=250,RP=210,W=1080,cx=W/2;let y=PAD,e="",n="";
+  const PAD=48,TOP=70,ROW=34,RW=300,RP=210,W=1080,cx=W/2;let y=PAD,e="",n="";
   bands.forEach(b=>{
     const list=[...b.srcs.entries()].sort((a,c)=>tOf(a[0]).localeCompare(tOf(c[0])));
     const half=Math.ceil(list.length/2),L=list.slice(0,half),R=list.slice(half),py=y+17,rowsN=Math.max(L.length,R.length,0);
@@ -1544,8 +1549,8 @@ function roleGraph(rows){  // one band per role: the role on top, a translucent 
       e+=`<path class="edge branch" d="M${xIn} ${y0} L${xOut} ${y1}"/><path class="edge branch" d="M${xIn} ${y0} L${xOut} ${yN}"/>`};
     wedge(L,-1);wedge(R,1);
     const draw=(arr,side)=>arr.forEach(([src,ct],i)=>{
-      const yy=y+TOP+i*ROW,px=side<0?cx-330:cx+330,t=tOf(src);
-      n+=`<g class="snode" data-src="${esc(src)}"><title>${esc(t)} \u00b7 ${ct} claim${ct===1?"":"s"} with this role</title><rect x="${px-RW/2}" y="${yy-12}" width="${RW}" height="24" rx="6"/><text x="${px}" y="${yy+4}" text-anchor="middle">${esc(clipT(t,30))}</text></g>`});
+      const yy=y+TOP+i*ROW,px=side<0?cx-330:cx+330,t=tOf(src),es=eOf(src),ids=(b.ids.get(src)||[]).join(" ");
+      n+=`<g class="snode" data-src="${esc(src)}" data-ids="${esc(ids)}" tabindex="0" role="button" aria-label="${esc((es||t)+": "+ct+" claim"+(ct===1?"":"s")+" with this role. Press Enter to go to "+(ct===1?"it":"them"))}"><title>${esc(es?es+" | "+t:t)} \u00b7 ${ct} claim${ct===1?"":"s"} with this role. Click to go to ${ct===1?"it":"them"}</title><rect x="${px-RW/2}" y="${yy-12}" width="${RW}" height="24" rx="6"/><text x="${px}" y="${yy+4}" text-anchor="middle">${esc(clipT(es||t,es?46:30))}</text></g>`});
     draw(L,-1);draw(R,1);y+=rowsN*ROW+TOP+PAD});
   const H=Math.round(y);
   return `<svg class="rg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Roles and the readings that carry them">${e}${n}</svg>`;
@@ -2550,12 +2555,29 @@ panInit($("gout"));panInit($("gv"));
     toast("Swapped "+(d.path||d.tag)+" with "+(t.path||t.tag));commit()});
   GZ.addEventListener("pointercancel",()=>{if(!DR)return;DR.el.removeAttribute("transform");DR.el.classList.remove("drag");DR=null;clearT()});
 }
+const goClaim=(src,id)=>{show("list");open_(src,id)};
+// one claim: open it in the reader. Several: a small list to pick from, since the pill stands for a reading
+const roleClaims=(pill,x,y)=>{const src=pill.dataset.src,rows=pill.dataset.ids.split(" ").map(id=>all.find(c=>c.src===src&&c.id===id)).filter(Boolean);
+  document.querySelectorAll("#zmenu").forEach(n=>n.remove());
+  if(rows.length===1)return goClaim(src,rows[0].id);
+  if(!rows.length)return;
+  const d=document.createElement("div");d.id="zmenu";d.setAttribute("role","menu");
+  d.innerHTML=rows.map(c=>`<button type="button" role="menuitem" data-id="${esc(c.id)}"><b>${esc(String(c.gist||c.quote||c.id).slice(0,80))}</b><span>PDF p.${esc((c.pdf_page||[]).join(", ")||"?")}</span></button>`).join("");
+  document.body.appendChild(d);
+  const r=d.getBoundingClientRect();
+  d.style.left=Math.max(8,Math.min(x,innerWidth-r.width-8))+"px";d.style.top=Math.max(8,Math.min(y,innerHeight-r.height-8))+"px";
+  d.addEventListener("click",ev=>{const b=ev.target.closest("button[data-id]");if(!b)return;d.remove();goClaim(src,b.dataset.id)});
+  d.addEventListener("keydown",ev=>{if(ev.key==="Escape"){d.remove();pill.focus()}});
+  d.querySelector("button").focus();
+  setTimeout(()=>document.addEventListener("pointerdown",ev=>{if(!d.contains(ev.target))d.remove()},{once:true}),0)};
+$("gout").addEventListener("keydown",e=>{const p=e.target.closest&&e.target.closest(".rg .snode[data-ids]");if(p&&(e.key==="Enter"||e.key===" ")){e.preventDefault();const r=p.getBoundingClientRect();roleClaims(p,r.left,r.bottom)}});
 $("gv").addEventListener("click",e=>{
   if(e.target.closest("[data-gb]"))return show("list");const p=e.target.closest(".e"),n=e.target.closest(".n"),d=e.target.closest(".nn");
   // the notes list follows the click: tag and sub-tag filters set to what was clicked
   const follow=(t,s)=>{show("notes");zkFillFilters();$("zft").value=t;
     if($("zft").value!==t&&$("zsrc")&&$("zsrc").value){$("zsrc").value="";zkFillFilters();$("zft").value=t}  // ponytail: the tag can sit in another reading, so drop the reading filter once; a tag outside the folder stays on "Any"
     $("zfs").value=s;zkRenderList()};
+  const rs=e.target.closest("#gout .rg .snode[data-ids]");if(rs){roleClaims(rs,e.clientX,e.clientY);return}  // a reading pill on the Roles graph goes to its claims
   const tg=e.target.closest("#gout .tnode[data-tag]");if(tg){zkPick={kind:"tag",tag:tg.dataset.tag};follow(tg.dataset.tag,"");return}
   const sg=e.target.closest("#gout .snode[data-sub]");if(sg){zkPick={kind:"sub",tag:sg.dataset.tag,path:sg.dataset.path};follow(sg.dataset.tag,sg.dataset.sub);return}
   const zn=e.target.closest("#gout .node[data-zk]");if(zn){
@@ -2802,7 +2824,7 @@ function drawLib(){const _p=performance.now();
 
 // ---- Library metadata: one row per reading, Zotero style. Fields live in LIB.items[id].meta and are
 // editable in place; anything missing is guessed from the title, which always carries author and year.
-const META_FIELDS=[["type","Type"],["author","Author"],["year","Year"],["title","Title"],
+const META_FIELDS=[["type","Type"],["author","Author"],["year","Year"],["title","Title"],["essence","Essence"],
   ["journal","Journal"],["volume","Volume"],["issue","Issue"],["pages","Pages"],["doi","DOI"],
   ["booktitle","Book title"],["editors","Editors"],["city","City"],["publisher","Publisher"],
   ["edition","Edition"],["isbn","ISBN"]];
@@ -3063,7 +3085,7 @@ function drawLibTable(){
     wireLibBox(box);return}
   const gaps=shown.filter(id=>{const m=meta(id);return !m.author||!m.year||!m.title}).length;
   const types=new Set(shown.map(id=>meta(id).type));
-  const cols=["type","pdf","title","year","author"];
+  const cols=["type","pdf","title","essence","year","author"];  // essence: one line on what the reading says, shown on the Roles graph pills
   [...types].forEach(t=>(TYPE_COLS[t]||[]).forEach(k=>{if(!cols.includes(k))cols.push(k)}));
   if(!cols.includes('doi'))cols.push('doi');
   cols.push('addedAt');
@@ -3087,7 +3109,7 @@ function drawLibTable(){
           +DOC_TYPES.map(([v,n])=>`<option value="${v}"${m.type===v?" selected":""}>${esc(n)}</option>`).join("")
           +`</select></td>`;
         if(k==='doi')return `<td><div class="doi-field"><input data-id="${esc(id)}" data-k="doi" value="${esc(m.doi||'')}" aria-label="DOI"><button type="button" class="doi-search" title="Find metadata by DOI" aria-label="Find metadata by DOI"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg></button></div></td>`;
-        return `<td><input class="${k==="title"?"ttl":k==="year"?"yr":k==="author"?"au":""}" data-id="${esc(id)}" data-k="${k}" value="${esc(m[k]||"")}" aria-label="${lab}"></td>`}).join("")+'</tr>'}).join("")
+        return `<td><input class="${k==="title"?"ttl":k==="year"?"yr":k==="author"?"au":k==="essence"?"es":""}" data-id="${esc(id)}" data-k="${k}" value="${esc(m[k]||"")}" aria-label="${lab}"${k==="essence"?' placeholder="What this reading says, in one line"':""}></td>`}).join("")+'</tr>'}).join("")
     +'</tbody></table>';
   wireLibBox(box);
 }
