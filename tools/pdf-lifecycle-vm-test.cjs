@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
 const template=fs.readFileSync('C:/Apps/ClaimViewer/template/template.html','utf8');
 const lifecycle=template.slice(template.indexOf('let pageObserver='),template.indexOf('const zoom=async'));
-const show=template.slice(template.indexOf('window.showPdf=async(id,pg)=>'),template.indexOf('const toast=(m,top,ms)=>'));
+const show=template.slice(template.indexOf('window.showPdf=async('),template.indexOf('const toast=(m,top,ms)=>'));
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}};
 const tick=async()=>{for(let i=0;i<12;i++)await Promise.resolve()};
 class Element{
@@ -15,7 +15,7 @@ class Element{
 }
 function fixture(){
  const elements={},observers=[],loads=[];const get=id=>elements[id]||(elements[id]=new Element());
- const ctx=vm.createContext({console,Uint8Array,Math,JSON,Set,devicePixelRatio:4,rd:get('rd'),s:get('pdfsel'),f:get('pdf'),lpn:get('lpn'),rt:get('rt'),zv:get('zv'),document:{createElement:t=>new Element(t),body:{classList:{contains:()=>false}}},window:{pdfjsLib:{}},localStorage:{getItem:()=>null},store:{set(){}},$:get,HL:()=>({}),mkHL:()=>new Element,scroll(){},savePage(){},drawLib(){},fallback(){},forgetPage(){},ready:async()=>true,bytes:async()=>new Uint8Array([1,2]),ocrHydrate:async()=>{},showPage(){},aiLoad(){},readingTabs:[],paintReadingTabs(){},DATA:{sources:[]},esc:String,pdfjsLib:{renderTextLayer:()=>({promise:Promise.resolve()}),getDocument(){const d=deferred(),task={promise:d.promise,destroyed:0,destroy:async()=>{task.destroyed++}};loads.push({task,...d});return task}},IntersectionObserver:class{constructor(callback){this.callback=callback;this.observed=[];this.disconnected=false;observers.push(this)}observe(d){this.observed.push(d)}unobserve(d){this.observed=this.observed.filter(x=>x!==d)}disconnect(){this.disconnected=true}},});
+ const ctx=vm.createContext({console,ocrLoad:()=>null,detectOffset:()=>{},Uint8Array,Math,JSON,Set,devicePixelRatio:4,rd:get('rd'),s:get('pdfsel'),f:get('pdf'),lpn:get('lpn'),rt:get('rt'),zv:get('zv'),document:{createElement:t=>new Element(t),body:{classList:{contains:()=>false}}},window:{pdfjsLib:{}},localStorage:{getItem:()=>null},store:{set(){}},$:get,HL:()=>({}),mkHL:()=>new Element,scroll(){},savePage(){},drawLib(){},fallback(){},forgetPage(){},ready:async()=>true,bytes:async()=>new Uint8Array([1,2]),ocrHydrate:async()=>{},showPage(){},aiLoad(){},readingTabs:[],paintReadingTabs(){},DATA:{sources:[]},esc:String,pdfjsLib:{renderTextLayer:()=>({promise:Promise.resolve()}),getDocument(){const d=deferred(),task={promise:d.promise,destroyed:0,destroy:async()=>{task.destroyed++}};loads.push({task,...d});return task}},IntersectionObserver:class{constructor(callback){this.callback=callback;this.observed=[];this.disconnected=false;observers.push(this)}observe(d){this.observed.push(d)}unobserve(d){this.observed=this.observed.filter(x=>x!==d)}disconnect(){this.disconnected=true}},});
  vm.runInContext('let Z=1,docC=null,curBuf=null,bt=0,cur="",tok=0,lastPg=1,lastPgId="";'+lifecycle+show,ctx);
  return {ctx,get,observers,loads,run:code=>vm.runInContext(code,ctx)};
 }

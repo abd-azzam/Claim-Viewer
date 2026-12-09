@@ -183,6 +183,8 @@ class Providers:
         with response:
             if state is not None:
                 for raw in response:
+                    if state.get('stop'):  # the reader pressed stop
+                        break
                     line = raw.decode('utf-8', 'replace').strip()
                     if not line.startswith('data:'):
                         continue
@@ -204,6 +206,8 @@ class Providers:
                             state['c'] += event.get('delta', '')
                         elif kind in ('response.reasoning_summary_text.delta', 'response.reasoning_text.delta'):
                             state['r'] += event.get('delta', '')
+                        elif kind == 'response.incomplete' and responses_output_limit(event.get('response') or {}):
+                            state['finish'] = 'length'
                         elif kind in ('response.failed', 'response.incomplete'):
                             raise ValueError('Provider response did not complete')
                     else:
@@ -218,13 +222,21 @@ class Providers:
         if protocol == 'anthropic':
             text = '\n'.join(b.get('text', '') for b in result.get('content', []) if b.get('type') == 'text')
             reasoning = '\n'.join(b.get('thinking', '') for b in result.get('content', []) if b.get('type') == 'thinking')
+            finish = 'length' if result.get('stop_reason') == 'max_tokens' else ''
         elif protocol == 'responses':
             text = '\n'.join(b.get('text', '') for o in result.get('output', []) for b in o.get('content', []) if b.get('type') == 'output_text')
             reasoning = '\n'.join(b.get('text', '') for o in result.get('output', []) if o.get('type') == 'reasoning' for b in o.get('summary', []) if b.get('type') == 'summary_text')
+            finish = 'length' if responses_output_limit(result) else ''
         else:
             message = result['choices'][0]['message']
             text = message.get('content') or ''
             reasoning = message.get('reasoning_content') or message.get('reasoning') or ''
+            finish = result['choices'][0].get('finish_reason') or ''
         if not text.strip():
             raise ValueError('The provider returned no answer text. Check the model ID and API protocol.')
-        return {'ok': True, 'text': text, 'model': model, 'reasoning': reasoning if isinstance(reasoning, str) else ''}
+        return {'ok': True, 'text': text, 'model': model, 'reasoning': reasoning if isinstance(reasoning, str) else '',
+                'finish': finish}
+
+
+def responses_output_limit(result):
+    return (result.get('incomplete_details') or {}).get('reason') == 'max_output_tokens'

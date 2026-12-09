@@ -9,6 +9,7 @@ class Element {
  querySelector(sel){return get(sel==='h2'?'studio-heading':sel==='p'?'studio-description':sel.slice(1))}
  setAttribute(){}
  querySelectorAll(){return this.fields}
+ replaceChildren(){this.innerHTML=''}
  showModal(){this.open=true}close(){this.open=false;this.onclose?.()}remove(){}focus(){}append(){}
 }
 const elements=new Map;function get(id){if(!elements.has(id)){const e=new Element;e.id=id;elements.set(id,e)}return elements.get(id)}
@@ -55,14 +56,14 @@ check('Question groups show linked claims and keep unassigned claims visible',()
  context.zkNote=id=>({...original(id),question:id==='a'?'How does it work?':'',claims:['s:1']});
  context.zkIds=()=>['a'];
  context.kc=c=>c.src+':'+c.id;
- state.set('cv:idea-group','question');
+ state.set('cv:idea-group','question');state.set('cv:idea-group:claims','question');  // notes and claim graphs keep separate choices
  assert.match(context.ideaMapSVG(['a','b']),/<title>How does it work\?<\/title>/);
  const svg=context.claimQuestionMap([{src:'s',id:'1',quote:'Evidence'},{src:'s',id:'2',quote:'Other claim'}]);
  assert.match(svg,/<title>How does it work\?<\/title>/);
  assert.match(svg,/<title>No question<\/title>/);
  assert.equal((svg.match(/data-question-claim/g)||[]).length,2);
  context.DATA={sources:[{id:'s',title:'Source PDF'}]};
- state.set('cv:idea-group','all');
+ state.set('cv:idea-group','all');state.set('cv:idea-group:claims','all');
  const combined=context.claimQuestionMap([{src:'s',id:'1',quote:'Evidence',tags:['Theory'],pathway:['Mechanism']}]);
  for(const label of ['How does it work?','Source PDF','Theory','Mechanism']) assert.ok(combined.includes('<title>'+label+'</title>'));
  assert.ok(vm.runInContext(`(()=>{
@@ -71,7 +72,8 @@ check('Question groups show linked claims and keep unassigned claims visible',()
    const leaf=ideaGroupBounds(ideaScene,keys[0]);
    return outer[0]<leaf[0]&&outer[1]<leaf[1]&&outer[2]>leaf[2]&&outer[3]>leaf[3];
  })()`,context));
- state.delete('cv:idea-group');
+ state.delete('cv:idea-group');state.delete('cv:idea-group:claims');
+ check('A Notes grouping choice does not turn the claim graphs into the idea map',()=>{state.set('cv:idea-group','source-topic');assert.equal(context.G.m,'L');assert.equal(vm.runInContext('ideaGroupMode()',context),'topic');context.G.m='Z';assert.equal(vm.runInContext('ideaGroupMode()',context),'source-topic');context.G.m='L';state.delete('cv:idea-group')});
  context.zkNote=original;
 });
 check("Note graph shows nested sub-tags and keeps notes in distinct groups",()=>{
@@ -109,6 +111,11 @@ check('Guide note creation opens the free-form editor with the reading and page'
  assert.deepEqual({...seed},{src:'reading',page:9,kind:'free'});
 });
 check('Rejects dangling/self links and empty titles',()=>{for(const v of [[{title:'x',body:'',links:[0]}],[{title:'x',body:'',links:[4]}],[{title:'',body:'',links:[]}]])assert.throws(()=>context.validateNodeDraft(v))});
+check('A missing page citation is repaired only when the excerpt identifies a single selected page',()=>{
+ const pages={2:'An identical passage.',3:'An identical passage.'};
+ assert.equal(context.matchDraftExcerpt(pages,1,'An identical passage.'),null);
+ assert.equal(context.matchDraftExcerpt(pages,3,'An identical passage.').page,3);
+});
 check('Each claim graph accepts only changes its view can use',()=>{
  const a={src:'a',id:'1',axisA:['Existing'],axisB:[],pathway:[],role:[],links:[],pdf_page:[]};
  const b={...a,src:'b',id:'2',pdf_page:[7]};
@@ -141,12 +148,12 @@ check('Batch saves and supplies single undo snapshot',()=>{assert.equal(saves,1)
  let destination;
  context.show=(...args)=>{destination=args};
  get('zcol').value='note-collection';
- Object.assign(context.window,{curSrc:()=> 'source-fixture',currentPdfPage:()=>2,currentPdfPageCount:()=>3,pageText:async (_,page)=>page===2?'The author explains the mechanism.':'The evidence supports it.'});
+ Object.assign(context.window,{curSrc:()=> 'source-fixture',currentPdfPage:()=>2,currentPdfPageCount:()=>3,pageText:async (_,page)=>page===2?'The author sets the scope. The author explains the mechanism.':'The author’s evidence supports it.'});
  get('node-context').previousSibling={};
  context.nodeStudio(true);get('node-goal').value='Explain the argument';get('node-context').value='2-3';
  context.pywebview.api.ai_chat=async messages=>{
   assert.match(JSON.parse(messages)[0].content,/one substantive claim per note/);
-  assert.deepEqual(JSON.parse(JSON.parse(messages)[1].content).source,{2:'The author explains the mechanism.',3:'The evidence supports it.'});
+  assert.deepEqual(JSON.parse(JSON.parse(messages)[1].content).source,{2:'The author sets the scope. The author explains the mechanism.',3:'The author’s evidence supports it.'});
   return {ok:true,text:'[{"title":"Main argument","body":"The author explains the mechanism and its limits.","page":2,"quote":"The author explains the mechanism.","tags":["Causal mechanisms"]}]'};
  };
  await get('node-generate').onclick();
@@ -167,27 +174,104 @@ check('Batch saves and supplies single undo snapshot',()=>{assert.equal(saves,1)
   return {ok:true,text:JSON.stringify([
    {title:'Main argument!',body:'Repeated claim',page:2,quote:'The author explains the mechanism.'},
    {title:'Saved claim!',body:'Repeating a saved note',page:2,quote:'The author explains the mechanism.'},
-   {title:'Evidence',body:'The evidence supports the mechanism.',page:3,quote:'The evidence supports it.'}
+   {title:'Evidence',body:'The evidence supports the mechanism.',page:2,quote:"The author's evidence supports it."},
+   {title:'Scope',body:'The author limits the scope.',page:2,quote:'The author sets the scope.'},
+   {title:'Unverified',body:'This claim has no source passage.',page:3,quote:'Words that do not occur in the PDF.'}
   ])};
  };
  await get('node-more').onclick();
- check('Add more keeps edits and skips drafts and saved claims from the source PDF',()=>{
+ check('Add more keeps edits, skips repeated and unverified drafts, and recovers the source page and punctuation',()=>{
   assert.equal(JSON.stringify(context.ZK),beforeMore);
-  assert.equal(dialog.fields.filter(f=>f.dataset.field==='title').length,2);
+  assert.deepEqual(dialog.fields.filter(f=>f.dataset.field==='title').map(f=>f.value),['Scope','Main argument','Evidence']);
   assert.match(get('node-preview').innerHTML,/Causal mechanisms, Evidence/);
-  assert.doesNotMatch(get('node-preview').innerHTML,/Repeated claim|Repeating a saved note/);
+  assert.doesNotMatch(get('node-preview').innerHTML,/Repeated claim|Repeating a saved note|Unverified/);
+  assert.match(get('node-preview').innerHTML,/PDF page 3 · The author’s evidence supports it\./);
+  assert.match(get('node-status').textContent,/Skipped 1 draft/);
  });
+ const evidence={src:'source-fixture',id:'existing',pdf_page:[3],quote:'The author’s evidence supports it.'};
+ context.DATA.sources.push({id:'source-fixture',title:'Source PDF'});
+ context.all=[evidence];context.ED={a:[]};context.norm=c=>c;
+ context.kc=c=>c.src+'\u0001'+c.id;
+ let claimSaves=0;context.saveED=()=>{claimSaves++};
  get('node-apply').onclick();
- check('AI notes save into the list with content and the chosen collection',()=>{
+ check('AI notes save into the list with content, the chosen collection, and linked PDF claims',()=>{
   const n=Object.values(context.ZK.notes).find(n=>n.title==='Main argument');
   assert.equal(n.body,'The author explains the mechanism and its limits.');
   assert.equal(n.col,'note-collection');
   assert.equal(n.page,2);
   assert.deepEqual(Array.from(n.tags),["Causal mechanisms","Evidence"]);
-  assert.equal(n.quote,'The author explains the mechanism.');
+  assert.equal(claimSaves,1);
+  assert.equal(context.ED.a.length,2);
+  const claim=context.ED.a.find(c=>c.gist==='Main argument');
+  assert.equal(claim.quote,'The author explains the mechanism.');
+  assert.equal(claim.pdf_page[0],2);
+  assert.equal(n.claims[0],context.kc(claim));
+  assert.equal(Object.values(context.ZK.notes).find(n=>n.title==='Evidence').claims[0],context.kc(evidence));
   assert.equal(destination[0],'notes');
-  assert.equal(destination[1],n.id);
+  const scope=Object.values(context.ZK.notes).find(n=>n.title==='Scope');
+  assert.equal(scope.pdfOffset,0);
+  assert.ok(n.pdfOffset>scope.pdfOffset);
+  assert.equal(destination[1],scope.id);
+  const evidenceNote=Object.values(context.ZK.notes).find(n=>n.title==='Evidence');
+  assert.deepEqual(Array.from(context.orderDraftNoteIds([evidenceNote.id,'9',n.id,scope.id],context.ZK.notes)),[scope.id,'9',n.id,evidenceNote.id]);
   assert.equal(n.links.length,0);
+ });
+ check('Opening an older saved excerpt creates its claim once and keeps the original passage',()=>{
+  const note={src:'source-fixture',page:'2',title:'An older draft',quote:'An older source passage.\n'};
+  const before=context.ED.a.length;
+  const key=context.linkSavedPassage(note);
+  assert.equal(note.claims[0],key);
+  assert.equal(note.quote,'An older source passage.\n');
+  assert.equal(context.ED.a.at(-1).pdf_page[0],2);
+  assert.equal(context.ED.a.at(-1).quote,'An older source passage.');
+  assert.equal(context.linkSavedPassage(note),key);
+  assert.equal(context.ED.a.length,before+1);
+  assert.equal(note.claims.length,1);
+  assert.equal(context.linkSavedPassage({src:note.src,quote:note.quote}),null);
+ });
+ const olderNotes={
+  a:{src:'reading',page:2,quote:'Second passage.'},
+  b:{src:'reading',page:3},
+  c:{claims:['source-claim']},
+  d:{src:'reading',page:1,quote:'Opening passage.'}
+ };
+ const olderClaims=new Map([['source-claim',{src:'reading',pdf_page:[2],quote:'First passage.'}]]);
+ let pageReads=0;
+ const readPages=async(src,pages)=>{
+  pageReads++;
+  assert.equal(src,'reading');
+  assert.deepEqual(Array.from(pages),[2,1]);
+  return new Map([[1,'Opening passage.'],[2,'First passage. Second passage.']]);
+ };
+ await context.locateSavedPassages(Object.values(olderNotes),olderClaims,readPages);
+ await context.locateSavedPassages(Object.values(olderNotes),olderClaims,readPages);
+ check('Saved notes use their PDF or linked claim to recover their reading order',()=>{
+  assert.deepEqual(Array.from(context.orderDraftNoteIds(Object.keys(olderNotes),olderNotes,olderClaims)),['d','c','a','b']);
+  assert.equal(pageReads,1);
+ });
+ context.G.m='Z';
+ context.ZK.notes={a:{title:'Unconnected'},b:{title:'Argument',links:[{to:'c',kind:'link'}]},c:{title:'Evidence'}};
+ context.zkNote=id=>context.ZK.notes[id];
+ context.zkIdsF=()=>Object.keys(context.ZK.notes);
+ context.pywebview.api.ai_chat=async messages=>{
+  const {notes}=JSON.parse(JSON.parse(messages)[1].content);
+  assert.deepEqual(notes.map(n=>n.unconnected),[true,false,false]);
+  return {ok:true,text:JSON.stringify([
+   {from:1,to:3,reason:'Qualifies the evidence'},
+   {from:3,to:1,reason:'Reverse duplicate'},
+   {from:3,to:2,reason:'Already connected'}
+  ])};
+ };
+ context.draftNoteLinks();
+ await get('note-link-run').onclick();
+ check('Graph AI offers links involving isolated notes and saves links without adding notes',()=>{
+  const review=get('note-link-review');
+  assert.match(review.innerHTML,/Unconnected → Evidence/);
+  assert.doesNotMatch(review.innerHTML,/Reverse duplicate|Already connected/);
+  review.fields=[{value:'0'}];
+  get('note-link-save').onclick();
+  assert.deepEqual(Object.keys(context.ZK.notes),['a','b','c']);
+  assert.equal(JSON.stringify(context.ZK.notes.a.links),'[{"to":"c","kind":"link"}]');
  });
  console.log(JSON.stringify({passed:checks.length,checks,limitations:['DOM shim, not browser rendering','API stub only; no live model request']},null,2));
 })().catch(e=>{console.error(e);process.exitCode=1});

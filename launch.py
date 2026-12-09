@@ -257,8 +257,23 @@ def state_put(key, value):
         _STATE["worker"].start()
     return {"ok": True, "bytes": len(value) if isinstance(value, str) else 0, "file": STATE_JSON}
 
+OCR_ENGINE = 2        # 2: weak words stay in the text; 1 dropped every word under confidence 40 and lost words such as "2000s,"
+_OCR_CACHE = {}       # {"stamp": mtime_ns of ocr.json, "data": parsed file}
 _STREAM = {}          # token -> {"r": reasoning so far, "c": content so far, "done", "error"}
 _STREAM_LOCK = threading.Lock()
+
+
+def _register_stream(model):
+    token = os.urandom(8).hex()
+    state = {"r": "", "c": "", "done": False, "error": "", "model": model}
+    cutoff = time.monotonic() - 600
+    with _STREAM_LOCK:
+        expired = [key for key, value in _STREAM.items()
+                   if value.get("finished_at", cutoff) < cutoff]
+        for key in expired:
+            del _STREAM[key]
+        _STREAM[token] = state
+    return token, state
 
 
 class _Blob(ctypes.Structure):
@@ -516,6 +531,16 @@ class Api:
     # OCR text per reading, kept beside the library. localStorage holds about 5 MB and a dense
     # page of boxes is 32 KB, so a long book overflowed it and the write failed silently; this
     # file has no quota and survives a wiped WebView2 profile.
+    def save_citations_manual(self, text):  # your own citation entries; extract_citations.py never writes this file
+        try:
+            d = json.loads(text)
+            if not isinstance(d, dict) or not all(isinstance(v, list) for v in d.values()):
+                return {"ok": False, "error": "not a citation map"}
+            _atomic(os.path.join(ROOT, "citations-manual.js"), "window.CITATIONS_MANUAL=" + json.dumps(d, ensure_ascii=False) + ";")
+            return {"ok": True, "items": len(d)}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
     def save_ocr(self, rid, text):
         try:
             d = json.loads(text)
@@ -563,9 +588,13 @@ class Api:
 
     def load_ocr(self, rid):
         try:
-            with open(os.path.join(ROOT, "ocr.json"), encoding="utf-8") as fh:
-                allm = json.load(fh)
-            d = allm.get(str(rid)) if isinstance(allm, dict) else None
+            p = os.path.join(ROOT, "ocr.json")
+            stamp = os.stat(p).st_mtime_ns
+            if _OCR_CACHE.get("stamp") != stamp:  # parsed once per change of the file, not on every PDF open
+                with open(p, encoding="utf-8") as fh:
+                    allm = json.load(fh)
+                _OCR_CACHE.update(stamp=stamp, data=allm if isinstance(allm, dict) else {})
+            d = _OCR_CACHE["data"].get(str(rid))
             return d if isinstance(d, dict) else {}
         except Exception:
             return {}
@@ -672,6 +701,38 @@ class Api:
             taken |= {os.path.splitext(f)[0].lower() for f in os.listdir(PDF_DIR)}
         except OSError:
             pass
+        # Same bytes = same PDF, whatever its name. ponytail: compare sizes first and hash only
+        # same-size files, so a large pdf\ folder stays cheap. ".original.pdf" is the backup an
+        # annotation save keeps, so it counts for its reading too.
+        ids = {k.lower(): k for k in lib["items"]}
+        by_size, digests = {}, {}
+        try:
+            listing = os.listdir(PDF_DIR)
+        except OSError:
+            listing = []
+        for f in listing:
+            stem, ext = os.path.splitext(f)
+            rid = ids.get((stem[:-9] if stem.lower().endswith(".original") else stem).lower())
+            if ext.lower() == ".pdf" and rid:
+                p = os.path.join(PDF_DIR, f)
+                try:  # one unreadable library PDF must not hide the others from the check
+                    by_size.setdefault(os.path.getsize(p), []).append((p, rid))
+                except OSError:
+                    pass
+
+        def digest(p, quiet=False):  # quiet: a library PDF we cannot read is skipped, not blamed on the new file
+            if p not in digests:
+                try:
+                    h = hashlib.sha256()
+                    with open(p, "rb") as fh:
+                        for chunk in iter(lambda: fh.read(1 << 20), b""):
+                            h.update(chunk)
+                    digests[p] = h.hexdigest()
+                except OSError:
+                    if not quiet:
+                        raise
+                    digests[p] = None
+            return digests[p]
         _IMPORT.update(total=len(picked), done=0, file="", finished=False)
         for src in picked:
             name = os.path.basename(str(src))
@@ -682,8 +743,15 @@ class Api:
                 if not os.path.isfile(src):
                     failed.append([name, "file not found"])
                     continue
-                if os.path.getsize(src) == 0:
+                size = os.path.getsize(src)
+                if size == 0:
                     failed.append([name, "empty file"])
+                    continue
+                same = by_size.get(size, [])
+                d = digest(src) if same else None
+                dup = next((r for p, r in same if d is not None and digest(p, quiet=True) == d), None) if same else None
+                if dup:
+                    failed.append([name, "already in the library as " + dup])
                     continue
                 base = safe_id(src)
                 i, n = base, 2
@@ -696,6 +764,7 @@ class Api:
                 lib["items"][i] = {"title": i, "collections": [collection] if collection else [],
                                    "tags": [], "addedAt": int(time.time() * 1000)}
                 taken.add(i.lower())
+                by_size.setdefault(size, []).append((dst, i))  # the same PDF twice in one batch
                 added.append(i)
             except Exception as e:  # one unreadable file must not strand the rest of the batch
                 failed.append([name, str(e)])
@@ -769,12 +838,10 @@ class Api:
 
     def word_sources(self, include_details=False):
         library = read_lib()
-        sources = [{'id': ident, 'title': (item.get('meta') or {}).get('title') or item.get('title') or ident,
-                 'author': (item.get('meta') or {}).get('author', ''), 'year': (item.get('meta') or {}).get('year', ''),
-                 'collections': item.get('collections') or []}
-                for ident, item in library['items'].items()]
+        sources = word_citations.sources(ROOT, library)
         if include_details:
-            return {'sources': sources, 'collections': library.get('collections') or [], 'styles': word_citations.styles()}
+            return {'sources': sources, 'collections': library.get('collections') or [], 'styles': word_citations.styles(),
+                    'recent': word_citations.recent(ROOT)}
         return sources
 
     def ai_set_key(self, key="", base=None):
@@ -882,16 +949,12 @@ class Api:
             if _fin == "length":
                 return {"ok": False, "error": "the model used its whole token budget on reasoning and never wrote an answer. Try a shorter question."}
             return {"ok": False, "error": "the model sent an empty reply twice: try again or pick another model"}
-        return {"ok": True, "text": txt, "model": j.get("model") or "", "reasoning": str(think)[:20000]}
+        return {"ok": True, "text": txt, "model": j.get("model") or "", "reasoning": str(think)[:20000],
+                "finish": j["choices"][0].get("finish_reason") or ""}
 
     def ai_stream(self, messages_json, model=""):
         if model.startswith('profile:'):
-            tok = os.urandom(8).hex()
-            st = {'r': '', 'c': '', 'done': False, 'error': '', 'model': model}
-            with _STREAM_LOCK:
-                _STREAM[tok] = st
-                if len(_STREAM) > 12:
-                    _STREAM.pop(next(iter(_STREAM)), None)
+            tok, st = _register_stream(model)
 
             def profile_run():
                 try:
@@ -901,6 +964,7 @@ class Api:
                 except Exception as e:
                     st['error'] = str(e)[:300]
                 finally:
+                    st['finished_at'] = time.monotonic()
                     st['done'] = True
 
             threading.Thread(target=profile_run, daemon=True).start()
@@ -927,12 +991,7 @@ class Api:
             want = c.get("model") or _AI_DEFAULT_MODEL
         body = json.dumps({"model": want, "messages": msgs[-14:], "temperature": 0.3,
                            "max_tokens": _AI_MAX_TOKENS, "stream": True}).encode("utf-8")
-        tok = os.urandom(8).hex()
-        st = {"r": "", "c": "", "done": False, "error": "", "model": want}
-        with _STREAM_LOCK:
-            _STREAM[tok] = st
-            while len(_STREAM) > 20:  # a page that died mid-stream must not leak buffers
-                _STREAM.pop(next(iter(_STREAM)), None)
+        tok, st = _register_stream(want)
 
         def run():
             fin = ""
@@ -943,6 +1002,8 @@ class Api:
                              "Authorization": "Bearer " + key})
                 with urllib.request.urlopen(req, timeout=300) as r:
                     for raw in r:
+                        if st.get("stop"):  # the reader pressed stop: close the connection, stop paying for tokens
+                            break
                         line = raw.decode("utf-8", "replace").strip()
                         if not line.startswith("data:"):
                             continue
@@ -978,17 +1039,25 @@ class Api:
                     st["error"] = ("the model used its whole token budget on reasoning and wrote no answer"
                                    if fin == "length" else "the model sent an empty reply")
                 st["finish"] = fin
+                st["finished_at"] = time.monotonic()
                 st["done"] = True
 
         threading.Thread(target=run, daemon=True).start()
         return {"ok": True, "token": tok, "model": want}
 
+    def ai_stream_stop(self, token):
+        st = _STREAM.get(str(token))
+        if st:
+            st["stop"] = True
+        return {"ok": bool(st)}
+
     def ai_stream_poll(self, token):
         st = _STREAM.get(str(token))
         if not st:
             return {"ok": False, "error": "unknown stream"}
-        return {"ok": True, "r": st["r"][-40000:], "c": st["c"][-40000:],
-                "done": st["done"], "error": st["error"], "model": st["model"],
+        done = st["done"]
+        return {"ok": True, "r": st["r"][-40000:], "c": st["c"] if done else st["c"][-40000:],
+                "done": done, "error": st["error"], "model": st["model"],
                 "finish": st.get("finish", "")}
 
     def state_put(self, key, value):
@@ -1115,9 +1184,12 @@ class Api:
         # the format from the BYTES: leptonica picks the reader from the magic number, not the name
         ext = ".jpg" if raw[:2] == b"\xff\xd8" else ".png" if raw[:4] == b"\x89PNG" else ".bin"
         try:
-            scale = float(scale) or 1.0
-        except (TypeError, ValueError):
+            scale = float(scale)
+            if not 0.1 <= scale <= 20:
+                scale = 1.0
+        except (TypeError, ValueError, OverflowError):
             scale = 1.0
+        ocr_args = ["--dpi", str(round(72 * scale)), "--psm", "3", "-l", "eng", "tsv"]
         tmp = tempfile.NamedTemporaryFile(suffix=ext, delete=False, dir=tempfile.gettempdir())
         tmp.close()
         outbase = tmp.name + ".out"
@@ -1126,12 +1198,12 @@ class Api:
                 f.write(raw)
             # Write the TSV to a FILE, not stdout: a windowed PyInstaller build gives Tesseract no
             # usable stdout pipe, which is why scanned pages came back empty in the installed exe.
-            p = _ocr_spawn([exe, tmp.name, outbase, "--psm", "3", "-l", "eng", "tsv"], job)
+            p = _ocr_spawn([exe, tmp.name, outbase, *ocr_args], job)
             rc, _o, _e = _ocr_wait(p, job)
             tsv_path = outbase + ".tsv"
             if rc != 0 or not os.path.exists(tsv_path):
                 # fall back to stdout for the plain build, where the pipe does work
-                p2 = _ocr_spawn([exe, tmp.name, "stdout", "--psm", "3", "-l", "eng", "tsv"], job)
+                p2 = _ocr_spawn([exe, tmp.name, "stdout", *ocr_args], job)
                 rc, outb, _e2 = _ocr_wait(p2, job)
                 out = (outb or b"").decode("utf-8", "replace")
             else:
@@ -1151,7 +1223,7 @@ class Api:
         if not out.strip():
             return {"ok": False, "error": "no output (rc=%s bytes=%d head=%s)" % (
                 rc, len(raw), raw[:8].hex())}
-        words, lines = [], {}
+        lines = {}
         for row in out.splitlines()[1:]:  # level page block par line word left top width height conf text
             f = row.split("\t")
             if len(f) < 12 or f[0] != "5":
@@ -1161,15 +1233,19 @@ class Api:
             except ValueError:
                 continue
             txt = (f[11] or "").strip()
-            if not txt or conf < 40:  # low-confidence noise is what makes a bad highlight worse
+            if not txt or conf < 0:
                 continue
-            lines.setdefault((f[2], f[3], f[4]), []).append(txt)
-            words.append({"t": txt,
+            if conf < 40 and not any(ch.isalnum() for ch in txt):  # a weak, symbols-only blob is scan noise; a weak word with letters or digits stays
+                continue
+            lines.setdefault((f[1], f[2], f[3], f[4]), []).append({"t": txt,
                           "x": round(int(f[6]) / scale, 2), "y": round(int(f[7]) / scale, 2),
                           "w": round(int(f[8]) / scale, 2), "h": round(int(f[9]) / scale, 2),
                           "c": round(conf)})
-        text = "\n".join(" ".join(v) for _, v in sorted(lines.items()))
-        return {"ok": bool(text.strip()), "text": text, "words": words,
+        # Keep weak words on a readable line: removing individual words can change a quotation.
+        readable = [line for line in lines.values() if any(word["c"] >= 40 for word in line)]
+        words = [word for line in readable for word in line]
+        text = "\n".join(" ".join(word["t"] for word in line) for line in readable)
+        return {"ok": bool(text.strip()), "text": text, "words": words, "v": OCR_ENGINE,
                 "error": "" if text.strip() else "Tesseract read no text from this page"}
 
     def lookup_meta(self, query):  # Crossref: free, no key, and it answers by title
