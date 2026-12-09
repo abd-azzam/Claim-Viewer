@@ -24,6 +24,10 @@ class OCRScan(unittest.TestCase):
                 (1, 1, 3, 92, "certain."),
                 (1, 2, 1, 10, "noise"),
                 (2, 1, 1, 84, "Next line."),
+                (3, 1, 1, 95, "in the"),
+                (3, 1, 2, 18, "2000s,'*"),
+                (3, 1, 3, 96, "most"),
+                (3, 1, 4, 12, "==="),
             ]
             tsv = "\n".join(f"5\t1\t1\t{par}\t{line}\t{i}\t20\t40\t60\t40\t{conf}\t{word}"
                             for par, line, i, conf, word in rows)
@@ -33,16 +37,17 @@ class OCRScan(unittest.TestCase):
         namespace = {
             "base64": base64, "os": os, "subprocess": subprocess, "tempfile": tempfile,
             "_tess_exe": lambda: "tesseract", "_ocr_spawn": spawn,
-            "_ocr_wait": lambda process, job: (0, b"", b""), "_OCR_DEAD": set(),
+            "_ocr_wait": lambda process, job: (0, b"", b""), "_OCR_DEAD": set(), "OCR_ENGINE": 2,
         }
         exec(compile(ast.Module(body=[scan], type_ignores=[]), str(source), "exec"), namespace)
         image = base64.b64encode(b"\x89PNG" + b" " * 2000).decode()
         result = namespace["ocr_image"](None, image, 300 / 72)
         self.assertTrue(result["ok"])
-        self.assertEqual(result["text"], "This isn't certain.\nNext line.")
-        self.assertEqual([word["t"] for word in result["words"]], ["This", "isn't", "certain.", "Next line."])
+        self.assertEqual(result["text"], "This isn't certain.\nNext line.\nin the 2000s,'* most")  # a low-confidence word inside a readable line is kept
+        self.assertEqual([word["t"] for word in result["words"]], ["This", "isn't", "certain.", "Next line.", "in the", "2000s,'*", "most"])
         self.assertEqual(result["words"][0]["x"], 4.8)
         self.assertIn("300", commands[0])
+        self.assertEqual(result["v"], 2)  # the page is stamped, so older OCR can be found and read again
 
 
 if __name__ == "__main__":

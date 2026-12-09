@@ -257,6 +257,7 @@ def state_put(key, value):
         _STATE["worker"].start()
     return {"ok": True, "bytes": len(value) if isinstance(value, str) else 0, "file": STATE_JSON}
 
+OCR_ENGINE = 2        # 2: weak words stay in the text; 1 dropped every word under confidence 40 and lost words such as "2000s,"
 _OCR_CACHE = {}       # {"stamp": mtime_ns of ocr.json, "data": parsed file}
 _STREAM = {}          # token -> {"r": reasoning so far, "c": content so far, "done", "error"}
 _STREAM_LOCK = threading.Lock()
@@ -1236,6 +1237,8 @@ class Api:
             txt = (f[11] or "").strip()
             if not txt or conf < 0:
                 continue
+            if conf < 40 and not any(ch.isalnum() for ch in txt):  # a weak, symbols-only blob is scan noise; a weak word with letters or digits stays
+                continue
             lines.setdefault((f[1], f[2], f[3], f[4]), []).append({"t": txt,
                           "x": round(int(f[6]) / scale, 2), "y": round(int(f[7]) / scale, 2),
                           "w": round(int(f[8]) / scale, 2), "h": round(int(f[9]) / scale, 2),
@@ -1244,7 +1247,7 @@ class Api:
         readable = [line for line in lines.values() if any(word["c"] >= 40 for word in line)]
         words = [word for line in readable for word in line]
         text = "\n".join(" ".join(word["t"] for word in line) for line in readable)
-        return {"ok": bool(text.strip()), "text": text, "words": words,
+        return {"ok": bool(text.strip()), "text": text, "words": words, "v": OCR_ENGINE,
                 "error": "" if text.strip() else "Tesseract read no text from this page"}
 
     def lookup_meta(self, query):  # Crossref: free, no key, and it answers by title

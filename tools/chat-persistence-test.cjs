@@ -22,7 +22,7 @@ const ctx={AI:{hist:{},logs:{},pending:new Set(),stops:new Map(),restoring:new M
  return {ok:true,token:'t'}},ai_stream_poll:async()=>{
  if(++polls===1)return {ok:true,r:'Visible reasoning',c:'Partial answer',done:false};await held;return {ok:true,r:'Visible reasoning',c:'Complete answer',done:true};}}}};
 ctx.window=ctx;vm.createContext(ctx);
-for(const [start,end] of [['const aiLine=','// Follow the newest'],['const aiThinkNew=','const aiStatus='],['const aiChatControls=','const rtab='],['const aiBookmarkPage=','const histOf='],['const aiScope=','const aiAsk=']])vm.runInContext(source.slice(source.indexOf(start),source.indexOf(end)),ctx);
+for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLine=','// Follow the newest'],['const aiThinkNew=','const aiStatus='],['const aiChatControls=','const rtab='],['const aiBookmarkPage=','const histOf='],['const aiScope=','const aiAsk=']])vm.runInContext(source.slice(source.indexOf(start),source.indexOf(end)),ctx);
 (async()=>{
  const pending=vm.runInContext('aiSend("Explain this")',ctx);
  await new Promise(r=>setTimeout(r,20));
@@ -243,14 +243,14 @@ for(const [start,end] of [['const aiLine=','// Follow the newest'],['const aiThi
    'They write "The electoralsystem aloneaccounts for party competition."','Whitespace repair cannot invent a quotation');
  const layers=[];
  let scanned=null;
- const extraction={
+ const extraction={cur:'',docC:null,OCR:{tried:new Set()},OCR_V:2,
    aiDoc:async()=>({numPages:2,getPage:async page=>{layers.push(page);return {getTextContent:async()=>({items:[{str:page===1?'The electoralsystemand the socialstructure interact.':'An unscanned page.'}]})}},
      destroy:async()=>{}}),
    aiId:()=> 'scanned-reading',AI:{loads:new Map(),pending:new Set()},
    ocrHydrate:async()=>scanned,nk:text=>text.toLowerCase().replace(/[^a-z0-9]/g,'')
  };
  vm.createContext(extraction);
- for(const [start,end] of [['const aiPageText=','window.readNotePages='],['const aiBookmarkPage=','const aiGo=']]){
+ for(const [start,end] of [['const aiCleanOcr=','window.readNotePages='],['const aiBookmarkPage=','const aiGo=']]){
    vm.runInContext(source.slice(source.indexOf(start),source.indexOf(end)),extraction);
  }
  const load=vm.runInContext('aiLoad',extraction),drop=vm.runInContext('aiDropLoad',extraction);

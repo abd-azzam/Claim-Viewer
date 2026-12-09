@@ -3602,11 +3602,16 @@ async function build(pg){const doc=docC;clearPages();const b=bt;
   const k=Math.min(devicePixelRatio||1,2,Math.sqrt(4000000/(v.width*v.height)),16384/v.width,16384/v.height);
   c.width=Math.max(1,Math.floor(v.width*k));c.height=Math.max(1,Math.floor(v.height*k));
   c.style.width=v.width+"px";c.style.height=v.height+"px";d.append(c);
+  // The text comes first. The worker answers in the order it is asked, so asking after the render waited behind the image
+  // decode (up to a second per scanned page) and a citation jump showed its highlight only after the picture. A page with
+  // saved OCR needs no worker round trip at all: its words are already here.
+  const ocrPg=ocrLoad(cur)?.[d.dataset.n],tcP=ocrPg?.words?.length?null:p.getTextContent();
   const task=p.render({canvasContext:c.getContext("2d"),viewport:v,transform:[k,0,0,k,0,0]});
   d._render=task;renderTasks.add(task);
   const text=(async()=>{  // the text layer does not wait for the picture: a scanned page's image takes seconds, its text does not
-   const tc=await p.getTextContent();if(b!==bt||!d._visible||d.querySelector(".textLayer"))return;
-   if(paintOcrLayer(d,ocrLoad(cur)?.[d.dataset.n]))return;
+   if(b!==bt||!d._visible||d.querySelector(".textLayer"))return;
+   if(paintOcrLayer(d,ocrPg))return;
+   const tc=await tcP;if(b!==bt||!d._visible||d.querySelector(".textLayer"))return;
    const t=document.createElement("div");t.className="textLayer";t.style.setProperty("--scale-factor",v.scale);d.append(t);
    await pdfjsLib.renderTextLayer({textContentSource:tc,container:t,viewport:v}).promise;
   })();
@@ -3870,8 +3875,13 @@ const aiDoc=async id=>{
   const buf=await bytes(id);if(!buf)throw new Error("PDF not found in the pdf folder");
   const loading=pdfjsLib.getDocument({data:new Uint8Array(buf.slice(0))});
   try{return await loading.promise}catch(e){await loading.destroy().catch(()=>{});throw e}};
+// OCR text as the AI should read it. A word broken at a line end is one word again (the PDF text path already does
+// this), and the junk Tesseract makes of a raised footnote number, a quote mark plus a symbol after punctuation
+// such as  regime.'*  , is dropped. Without this the AI saw "weak- nesses" and called the extraction garbled.
+const aiCleanOcr=t=>String(t||"").replace(/(\p{L})-[ \t]*\r?\n[ \t]*(?=\p{Ll})/gu,"$1")
+  .replace(/(?<=[.,;:!?)”’\]])['"’‘]?[*°^†‡§¶®©•]{1,3}(?=\s|$)/g,"");
 const aiPageText=async(doc,n,keepLines=false,scanned=null)=>{
-  const ocr=scanned?.[n]?.text?.trim();
+  const ocr=aiCleanOcr(scanned?.[n]?.text).trim();
   if(ocr)return keepLines?ocr:ocr.replace(/\s+/g," ");
   const tc=await(await doc.getPage(n)).getTextContent();
   if(keepLines)return tc.items.map(i=>i.str+(i.hasEOL?"\n":"")).join("");
@@ -4018,6 +4028,19 @@ const aiBookSample=async doc=>{
   return {numbers:[...numbers].sort((a,b)=>a-b),outline};
 };
 // PDF page tags describe the extracted text and anchor citations.
+// Pages read by the older OCR engine lost every word it scored low (a raised footnote number made "2000s," vanish from
+// the sentence). Read those pages again, once, before the AI uses them; the new text is saved, so this happens once per page.
+const aiFreshOcr=async(id,numbers,scanned)=>{
+  if(!scanned||cur!==id||!docC||OCR.busy||!(window.pywebview&&pywebview.api&&pywebview.api.ocr_image))return;
+  const stale=numbers.filter(n=>scanned[n]?.text&&(scanned[n].v||1)<OCR_V&&!OCR.tried.has(id+":"+n));
+  if(!stale.length)return;
+  stale.forEach(n=>OCR.tried.add(id+":"+n));  // one attempt per page and session, so an old desktop build cannot loop
+  let done=[];
+  try{done=await ocrScan(id,stale,(n,i)=>progShow(true,"Improving the OCR text: page "+n+" ("+(i+1)+" of "+stale.length+")",i,stale.length))}
+  catch(e){console.warn("OCR refresh: "+(e&&e.message))}
+  finally{progShow(false)}
+  if(done.length&&(scanned[done[0]]?.v||1)<OCR_V)toast("This Claim Viewer build still reads OCR with the older engine. Update it for the full text.",1,7000);
+};
 const aiRead=async(id,request=null)=>{
   const doc=await aiDoc(id),N=doc.numPages,pages=Array(N).fill("");
   try{
@@ -4031,6 +4054,7 @@ const aiRead=async(id,request=null)=>{
     if(!(first>=1&&last>=first&&last<=N))throw new Error("Could not verify the requested pages. Specify the range shown in the PDF viewer, for example: PDF pages 15-27.");
     let text="";
     const numbers=sample?.numbers||Array.from({length:last-first+1},(_,i)=>first+i);
+    await aiFreshOcr(id,numbers,scanned);
     for(const n of numbers){
       const raw=await aiPageText(doc,n,false,scanned),value=pages[n-1]=sample?raw.slice(0,1200).trimEnd():raw;
       if(sample){
@@ -4858,7 +4882,8 @@ const quoteBoxes=(tl,pgEl,qk)=>{
   if(l){l.x0=Math.min(l.x0,c.left);l.x1=Math.max(l.x1,c.right);l.t=Math.min(l.t,c.top);l.b=Math.max(l.b,c.bottom)}else L.push({t:c.top,b:c.bottom,x0:c.left,x1:c.right})}
  return L.length?L.map(l=>({x:(l.x0-pb.left)/pb.width*100,y:(l.t-pb.top)/pb.height*100,w:(l.x1-l.x0)/pb.width*100,h:(l.b-l.t)/pb.height*100})):null;
 };
-window.markQuote=async(id,pages,quote)=>{rd.querySelectorAll(".qm").forEach(e=>e.remove());if(cur!==id||!docC||!quote)return 0;
+window.markQuote=async(id,pages,quote)=>{const mk=s=>window.__qtrace&&window.__qtrace.push([s,Math.round(performance.now())]);mk("markQuote start");  // __qtrace: stage times, switched on only by tools/trace-click.mjs
+ rd.querySelectorAll(".qm").forEach(e=>e.remove());if(cur!==id||!docC||!quote)return 0;
  const qk=nk(quote);if(qk.length<12)return 0;
  const show=(pgEl,n,B,est)=>{B.forEach(r=>{const d=document.createElement("div");d.className="qm"+(est?" est":"");
    d.style.cssText=`left:calc(${r.x}% - 2px);top:calc(${r.y}% - 1px);width:calc(${r.w}% + 4px);height:calc(${r.h}% + 2px)`;pgEl.append(d)});
@@ -4868,10 +4893,12 @@ window.markQuote=async(id,pages,quote)=>{rd.querySelectorAll(".qm").forEach(e=>e
   if(pgn){lastPg=n;pgn.value=n+" / "+docC.numPages}
   return B.length};
  for(const n of pages){const pgEl=rd.querySelector(`.pg[data-n="${n}"]`);if(!pgEl)continue;if(!pgEl._v&&pgEl._ensure){await pgEl._ensure();if(cur!==id||!pgEl._v)return 0}
+  mk("page data ready");
   if(!pgEl.querySelector(".textLayer"))rd.scrollTop=Math.max(0,pgEl.offsetTop-rd.offsetTop);  // bring it on screen so its text layer is drawn
   let tl;for(let k=0;k<80&&cur===id&&pgEl.isConnected&&!(tl=pgEl.querySelector(".textLayer"));k++)await new Promise(r=>setTimeout(r,50));
   if(cur!==id)return 0;
-  const B=tl&&quoteBoxes(tl,pgEl,qk);if(B)return show(pgEl,n,B,false);
+  mk(tl?"text layer found":"no text layer");
+  const B=tl&&quoteBoxes(tl,pgEl,qk);mk("boxes measured");if(B)return show(pgEl,n,B,false);
   const tc=await(await docC.getPage(n)).getTextContent();if(cur!==id)return 0;
   let P="";const at=[];  // at[j] = [item, offset in the item] for the j-th letter or digit of the page
   tc.items.forEach(it=>[...it.str].forEach((ch,o)=>{const k=nk(ch);if(k.length===1){P+=k;at.push([it,o])}}));
@@ -5087,7 +5114,7 @@ $("ranext").onclick=()=>raStep(1);
 $("rastop").onclick=raStop;
 // ---- OCR: Tesseract reads the page pixels, so a PDF with a broken text layer still gives clean
 // sentences and exact word boxes. Cached per reading so a page is scanned once.
-const OCR={by:{},none:new Set(),busy:false,repairing:false};
+const OCR={by:{},none:new Set(),tried:new Set(),busy:false,repairing:false},OCR_V=2;  // OCR_V 2: weak words stay in the text; version 1 dropped every word under confidence 40
 const ocrKey=id=>"cv:ocr:"+id;
 const ocrLoad=id=>{if(OCR.by[id])return OCR.by[id];try{const s=store.get(ocrKey(id));if(s){const d=JSON.parse(s);if(d&&typeof d==="object")return OCR.by[id]=d}}catch(e){}return null};
 function paintOcrLayer(page,ocr){
@@ -5151,7 +5178,7 @@ const ocrScan=async(id,pages,onPage,replacePage)=>{
         const r=await pywebview.api.ocr_image(b64,S);
         if(!r?.ok||!r.words?.length)throw new Error(r?.error||"No selectable words found");
         if(replacePage&&!await replacePage(n,cv,original,r.words))throw new Error("No recognized words could be embedded.");
-        OCR.by[id][n]={text:r.text,words:r.words,S};
+        OCR.by[id][n]={text:r.text,words:r.words,S,v:r.v||1};
         aiDropLoad(id);
         got.push(n);
         const page=docC===doc&&rd.querySelector(`.pg[data-n="${n}"]`);
