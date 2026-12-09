@@ -38,6 +38,108 @@ def source_title(item):
     return ((item.get('meta') or {}).get('title') or '').strip() or (item.get('title') or '').strip() or 'Untitled source'
 
 
+# ---- claims, printed pages and recent sources for the pane (no Word needed) ----
+RECENT_FILE = 'word-recent.json'
+RECENT_MAX = 8
+
+def page_offset(meta):
+    """Printed page = PDF page + offset. Mirrors pageOffset() in template.html."""
+    meta = meta or {}
+    typed = str(meta.get('pageOffset', '')).strip()
+    if re.fullmatch(r'-?\d+', typed):
+        return int(typed)
+    m = re.match(r'\s*(\d+)\s*[-\u2013\u2014]\s*\d+', str(meta.get('pages') or ''))
+    return int(m.group(1)) - 1 if m and meta.get('type') != 'book' else 0  # a book's pages is its length
+
+def printed_pages(claim, meta):
+    """{'text', 'pdf', 'known', 'nums'}: the page printed in the source when known. Mirrors printedPages()."""
+    raw = claim.get('pdf_page')
+    pdf = [int(n) for n in (raw if isinstance(raw, list) else [raw]) if str(n).strip().lstrip('-').isdigit() and int(n) > 0]
+    pdf_text = ', '.join(map(str, pdf))
+    explicit = re.sub(r'^pp?\.\s*', '', str(claim.get('cite_page') or '')).strip()
+    if explicit and explicit != pdf_text and explicit != (str(pdf[0]) if pdf else ''):
+        nums = [int(n) for n in re.findall(r'\d+', explicit)]  # "front" has no number, so nothing is filled in
+        return {'text': explicit, 'pdf': pdf_text, 'known': True, 'nums': nums}
+    offset = page_offset(meta)
+    printed = [n + offset for n in pdf]
+    if pdf and offset and all(n >= 1 for n in printed):
+        return {'text': ', '.join(map(str, printed)), 'pdf': pdf_text, 'known': True, 'nums': printed}
+    return {'text': pdf_text, 'pdf': pdf_text, 'known': False, 'nums': []}
+
+@functools.lru_cache(maxsize=2)
+def _base_claims(path, stamp):
+    text = pathlib.Path(path).read_text(encoding='utf-8')
+    match = re.search(r'\bconst\s+DATA\s*=\s*', text)
+    if not match:
+        return {}
+    data, _ = json.JSONDecoder().raw_decode(text[match.end():])
+    return {s['id']: s.get('claims') or [] for s in data.get('sources', []) if s.get('id')}
+
+def _edits(root):
+    try:
+        state = json.loads(pathlib.Path(root, 'state.json').read_text(encoding='utf-8'))
+        edits = json.loads(state.get('cv:edits') or '{}')
+        return edits if isinstance(edits, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+def claims_of(root, library, source):
+    """The claims of one source as the app shows them: the built-in ones, your edits, your own, minus deleted."""
+    page = pathlib.Path(root, 'index.html')
+    base = _base_claims(str(page), page.stat().st_mtime_ns) if page.exists() else {}
+    edits = _edits(root)
+    key = lambda c: c.get('src', source) + '\x01' + str(c.get('id'))
+    deleted, patches = set(edits.get('d') or []), edits.get('m') or {}
+    own = [c for c in (edits.get('a') or []) if c.get('src') == source]
+    meta = ((library.get('items') or {}).get(source) or {}).get('meta') or {}
+    out = []
+    for claim in list(base.get(source, [])) + own:
+        claim = dict(claim, src=source)
+        claim.update(patches.get(key(claim)) or {})
+        quote = ' '.join(str(claim.get('quote') or '').split())
+        if key(claim) in deleted or claim.get('del') or not quote:
+            continue
+        pages = printed_pages(claim, meta)
+        out.append({'id': str(claim.get('id')), 'quote': quote[:600], 'gist': ' '.join(str(claim.get('gist') or '').split())[:200],
+                    'pdf': pages['pdf'], 'page': pages['text'] if pages['known'] else '', 'nums': pages['nums'], 'known': pages['known']})
+    out.sort(key=lambda c: (int((re.findall(r'\d+', c['pdf']) or ['0'])[0]), c['id']))
+    return out
+
+def recent(root):
+    try:
+        ids = json.loads(pathlib.Path(root, RECENT_FILE).read_text(encoding='utf-8'))
+        return [i for i in ids if isinstance(i, str)][:RECENT_MAX]
+    except (OSError, ValueError):
+        return []
+
+def remember(root, idents):
+    ids = list(dict.fromkeys(list(idents) + recent(root)))[:RECENT_MAX]
+    try:
+        pathlib.Path(root, RECENT_FILE).write_text(json.dumps(ids), encoding='utf-8')
+    except OSError:
+        pass  # recents are a convenience; a read-only folder must not fail a citation
+
+def sources(root, library):
+    """Every library source with what the pane shows in a result card."""
+    page = pathlib.Path(root, 'index.html')
+    base = _base_claims(str(page), page.stat().st_mtime_ns) if page.exists() else {}
+    edits = _edits(root)
+    deleted = set(edits.get('d') or [])
+    counts = {}
+    for ident, claims in base.items():
+        counts[ident] = sum(1 for c in claims if ident + '\x01' + str(c.get('id')) not in deleted and c.get('quote'))
+    for claim in edits.get('a') or []:
+        ident = claim.get('src')
+        if ident and claim.get('quote') and ident + '\x01' + str(claim.get('id')) not in deleted:
+            counts[ident] = counts.get(ident, 0) + 1
+    out = []
+    for ident, item in library['items'].items():
+        meta = item.get('meta') or {}
+        out.append({'id': ident, 'title': meta.get('title') or item.get('title') or ident, 'author': meta.get('author', ''),
+                    'year': meta.get('year', ''), 'essence': ' '.join(str(meta.get('essence') or '').split())[:240],
+                    'claims': counts.get(ident, 0), 'collections': item.get('collections') or []})
+    return out
+
 def source_xml(ident, item):
     meta = item.get('meta') or {}
     tag = 'CV' + hashlib.sha256(ident.encode()).hexdigest()[:20]
@@ -99,6 +201,12 @@ def command(root, action, payload, application=None):
         import win32com.client
     except ImportError:
         return {'ok': False, 'error': 'The Word citation service could not load. Close Word and run Repair installation in Claim Viewer Settings.'}
+    if action == 'claims':  # reads the app's data on disk; Word is not involved
+        try:
+            library = json.loads(pathlib.Path(root, 'library.json').read_text(encoding='utf-8'))
+            return {'ok': True, 'claims': claims_of(root, library, str(payload.get('source') or ''))}
+        except Exception as e:
+            return {'ok': False, 'error': str(e)[:300]}
     owns_com = application is None
     if owns_com:
         pythoncom.CoInitialize()
@@ -127,16 +235,31 @@ def command(root, action, payload, application=None):
             form = payload.get('form', 'parenthetical')
             if form not in ('parenthetical', 'narrative'):
                 raise ValueError('Choose parenthetical or narrative citation.')
-            pages = payload.get('pages', '').strip()
-            if not re.fullmatch(r'[0-9ivxlcdmIVXLCDM,\-– ]{0,80}', pages):
-                raise ValueError('Use page numbers or ranges, such as 12 or 12–14.')
+            wanted = payload.get('items') or [{'source': payload.get('source'), 'pages': payload.get('pages', '')}]
+            if not isinstance(wanted, list) or not 1 <= len(wanted) <= 12:
+                raise ValueError('Choose between one and twelve sources.')
+            if form == 'narrative' and len(wanted) > 1:
+                raise ValueError('A narrative citation names one source. Use the parenthetical form for several.')
             library = json.loads(pathlib.Path(root, 'library.json').read_text(encoding='utf-8'))
-            ident = payload['source']
-            item = library['items'][ident]
-            tag, xml = source_xml(ident, item)
             existing = {doc.Bibliography.Sources.Item(i).Tag for i in range(1, doc.Bibliography.Sources.Count+1)}
-            if tag not in existing:
-                doc.Bibliography.Sources.Add(xml)
+            parts, merged = [], {}
+            for entry in wanted:
+                pages = str(entry.get('pages') or '').strip()
+                if not re.fullmatch(r'[0-9ivxlcdmIVXLCDM,\-\u2013 ]{0,80}', pages):
+                    raise ValueError('Use page numbers or ranges, such as 12 or 12\u201314.')
+                ident = entry['source']
+                item = library['items'][ident]
+                if ident in merged:  # the same source twice becomes one entry with both page sets
+                    merged[ident]['pages'] = ', '.join(x for x in (merged[ident]['pages'], pages) if x)
+                    continue
+                tag, xml = source_xml(ident, item)
+                if tag not in existing:
+                    doc.Bibliography.Sources.Add(xml)
+                    existing.add(tag)
+                merged[ident] = {'tag': tag, 'pages': pages, 'item': item}
+            parts = list(merged.values())
+            ident, item, pages = next(iter(merged)), parts[0]['item'], parts[0]['pages']
+            tag = parts[0]['tag']
             # Collapse rather than replace selected writing.
             target = app.Selection.Range
             target.Collapse(0)
@@ -150,8 +273,13 @@ def command(root, action, payload, application=None):
                     author = ', '.join(names[:-1])+', and '+names[-1]
                 target.InsertAfter(author+' ')
                 target.Collapse(0)
-            field = doc.Fields.Add(target, -1, 'CITATION '+tag+(' \\n \\t' if form == 'narrative' else '')+(' \\p "'+pages+'"' if pages else ''), True)
+            if len(parts) > 1:  # one native field: CITATION a \\p "12" \\m b \\p "5"
+                code = 'CITATION '+' \\m '.join(p['tag']+(' \\p "'+p['pages']+'"' if p['pages'] else '') for p in parts)
+            else:
+                code = 'CITATION '+tag+(' \\n \\t' if form == 'narrative' else '')+(' \\p "'+pages+'"' if pages else '')
+            field = doc.Fields.Add(target, -1, code, True)
             field.Update()
+            remember(root, merged.keys())
             # Move beyond the field's end marker; a collapsed Result range is still inside it.
             end = min(field.Result.End + 2, doc.Content.End - 1)
             doc.Range(end, end).InsertAfter(' ')

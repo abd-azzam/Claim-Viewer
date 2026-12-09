@@ -25,7 +25,7 @@ header, .result-heading { display: flex; align-items: center; justify-content: s
 h1 { font-size: 1.25rem; margin: 0 }
 .document-name, .result-heading, .hint, .empty, .source small { color: var(--mute) }
 .document-name, #source-detail, #status, button, summary { overflow-wrap: anywhere }
-.document-name { margin: .25rem 0 1.25rem }
+.document-name { margin: .25rem 0 1rem }
 label { display: block; font-weight: 600 }
 input, button, summary { font: inherit }
 button, input:not([type=radio]), #style-picker>summary {
@@ -44,6 +44,8 @@ button:not(:disabled):hover, summary:hover { color: var(--accent) }
 .icon-button { min-width: 44px; padding: 4px; flex: none }
 summary { min-height: 44px; padding: .65rem 0 }
 #search, #pages { margin-top: .3rem }
+#pages-note:empty { display: none }
+#pages-note { margin: 0 }
 #folder-picker { margin-top: .3rem }
 .result-heading { padding: .35rem 0; font-size: .8rem }
 #folder-name { overflow-wrap: anywhere }
@@ -53,24 +55,45 @@ summary { min-height: 44px; padding: .65rem 0 }
 #folders button[data-folder] { padding-inline-start: calc(.65rem + min(var(--depth, 0) * .9rem, 2.7rem)) }
 #folders button[data-child=false] { font-weight: 600 }
 #sources button + button { border-top-color: var(--line) }
-.source strong, .source small { display: block; overflow-wrap: anywhere }
-.source small { font-size: .8rem }
+.source { display: grid; gap: .1rem }
+.source-top { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem }
+.source strong { overflow-wrap: anywhere; font-weight: 600 }
+.source small { display: block; overflow-wrap: anywhere; font-size: .8rem; color: var(--mute) }
+.source .count { flex: none; white-space: nowrap }
+.source .essence { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden }
 #sources button[aria-selected=true], #folders button[aria-current=true], #styles button[aria-selected=true] {
   border-color: var(--accent); background: var(--selected)
 }
-#source-detail { color: var(--mute); margin: .3rem 0 0 }
-#source-detail:empty, #status:empty { display: none }
+#sources .group { margin: .6rem .4rem .2rem; font-size: .8rem; font-weight: 600; color: var(--mute) }
+#sources .group:first-child { margin-top: .2rem }
+#status:empty { display: none }
 .empty { margin: .5rem }
+h2 { margin: 1.1rem 0 .35rem; font-size: .9rem; font-weight: 600 }
+h2 .muted { font-weight: 400; color: var(--mute) }
+.claims-section { margin-top: .2rem }
+.claims { margin: 0; padding: 3px; list-style: none; max-height: 34vh; overflow: auto; border: 1px solid var(--control); border-radius: 4px }
+.claims li + li { border-top: 1px solid var(--line) }
+.claim { display: flex; gap: .6rem; align-items: flex-start; min-height: 44px; padding: .5rem .55rem; font-weight: 400; cursor: pointer }
+.claim input { flex: none; margin-top: .2rem; min-height: 0; width: auto; padding: 0; accent-color: var(--accent) }
+.claim:has(input:checked) { background: var(--selected) }
+.claim-body { display: grid; gap: .1rem; min-width: 0 }
+.claim-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere }
+.claim-page { color: var(--mute); font-size: .8rem }
+.basket { display: grid; gap: .3rem; margin: 0 0 .3rem; padding: 0; list-style: none }
+.basket-item { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding-inline-start: .65rem; border: 1px solid var(--line); border-radius: 4px; background: var(--selected) }
+.basket-name { overflow-wrap: anywhere; font-weight: 600 }
+.basket-item .icon-button { border-color: transparent; background: none }
 .citation-controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; margin-top: .85rem }
 .primary { font-weight: 600; color: var(--bg); border-color: var(--accent); background: var(--accent) }
 .primary:not(:disabled):hover { color: var(--bg); text-decoration: underline }
 #document-options { border-top: 1px solid var(--line); margin-top: 1.1rem }
 #document-options>summary { font-weight: 600 }
-.citation-form { min-inline-size: 0; margin: 0 0 .8rem; padding: 0; border: 0 }
+.citation-form { min-inline-size: 0; margin: 0; padding: 0; border: 0 }
+.citation-form legend { padding: 0; font-weight: 600 }
 .citation-form label { display: flex; align-items: center; gap: .4rem; min-height: 44px; font-weight: 400 }
 .citation-form input { accent-color: var(--accent) }
 .citation-form small { color: var(--mute); font-size: .8em; margin-inline-start: .25rem }
 #style-picker { margin-top: .3rem }
 #style-search, #styles, .actions { margin-top: .5rem }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem }
-.hint { font-size: .8rem }
+.hint { font-size: .8rem; color: var(--mute) }

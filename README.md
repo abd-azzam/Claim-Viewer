@@ -21,6 +21,11 @@ Zotero keeps your PDFs and highlights, but it does not draw a graph of how the c
 - Importing a PDF that is already in the Library is refused by content, whatever its file name.
 - While an Ask AI answer loads, the send button stops it.
 - Ask AI no longer draws visuals beside its answers.
+- Claim cards, **Copy claim with citation**, notes, and Ask AI citations show the page printed in the book or article (p. 347 · PDF 12). Type a **Page offset** in the Library, or let the PDF's page labels fill it.
+- Claims can carry optional **sub-roles** under a role, and the Roles graph draws a band for each. Reading pills there show what the reading says (the Library **Essence** column) and open its claims.
+- Ask AI adds a critique only when you ask for one with **Synthesize and critique**, and writes in American English.
+- The **Word citation pane** has a new layout. Pick a source's claims and their printed pages fill in, cite several sources in one citation, search by what a source says, and find recent sources first.
+- OCR text is cleaner: weak words on a readable line are kept, and older scanned pages are read again before the AI uses them.
 
 ## Changes in 2.6.4
 

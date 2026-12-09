@@ -16,7 +16,7 @@ html=html.replace('<script src="office-bridge.js" defer></script>','')
 template=(APP/'template/template.html').read_text(encoding='utf-8')
 render=template[template.index('const fitQuote='):template.index('// Match complete excerpts')]
 normalize=re.search(r'const nk=.*?;',template).group()
-html=html.replace('</body>',f'<div id="chat-fixture" hidden></div><script>{normalize}\n{render}\nwindow.aiTestRender=aiCite;</script></body>')
+html=html.replace('</body>',f'<div id="chat-fixture" hidden></div><script>const printedNum=()=>null;{normalize}\n{render}\nwindow.aiTestRender=aiCite;</script></body>')
 (folder/'index.html').write_text(html,encoding='utf-8')
 class Api:
     def __init__(self):self.ready=False;self.calls=[]

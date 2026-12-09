@@ -47,6 +47,18 @@ try:
         print('Native fields, page locators, source deduplication PASS')
         app.Selection.SetRange(doc.Content.End-1, doc.Content.End-1)
         app.Selection.TypeParagraph()
+        result = wc.command(folder, 'citation', {'items': [{'source': 'fixture', 'pages': '31'}, {'source': 'second', 'pages': '7–9'}]}, app)
+        assert result['ok'], result
+        multi = [doc.Fields.Item(i) for i in range(1, doc.Fields.Count+1) if ' \m ' in doc.Fields.Item(i).Code.Text]
+        assert len(multi) == 1, [doc.Fields.Item(i).Code.Text for i in range(1, doc.Fields.Count+1)]
+        assert '31' in multi[0].Result.Text and '7' in multi[0].Result.Text, multi[0].Result.Text
+        assert doc.Bibliography.Sources.Count == 2
+        assert wc.recent(folder)[:2] == ['fixture', 'second'], wc.recent(folder)  # the sources of the last citation, in the order cited
+        bad = wc.command(folder, 'citation', {'form': 'narrative', 'items': [{'source': 'fixture'}, {'source': 'second'}]}, app)
+        assert not bad['ok'] and 'one source' in bad['error'], bad
+        print('One field for several sources, recents, narrative guard PASS')
+        app.Selection.SetRange(doc.Content.End-1, doc.Content.End-1)
+        app.Selection.TypeParagraph()
         result = wc.command(folder, 'citation', {'source': 'second'}, app)
         assert result['ok'], result
         bibliography = [f for f in doc.Fields if f.Code.Text.strip().upper().startswith('BIBLIOGRAPHY')]

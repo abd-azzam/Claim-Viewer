@@ -838,12 +838,10 @@ class Api:
 
     def word_sources(self, include_details=False):
         library = read_lib()
-        sources = [{'id': ident, 'title': (item.get('meta') or {}).get('title') or item.get('title') or ident,
-                 'author': (item.get('meta') or {}).get('author', ''), 'year': (item.get('meta') or {}).get('year', ''),
-                 'collections': item.get('collections') or []}
-                for ident, item in library['items'].items()]
+        sources = word_citations.sources(ROOT, library)
         if include_details:
-            return {'sources': sources, 'collections': library.get('collections') or [], 'styles': word_citations.styles()}
+            return {'sources': sources, 'collections': library.get('collections') or [], 'styles': word_citations.styles(),
+                    'recent': word_citations.recent(ROOT)}
         return sources
 
     def ai_set_key(self, key="", base=None):
