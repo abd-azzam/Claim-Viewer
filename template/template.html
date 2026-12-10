@@ -95,7 +95,7 @@ body.graph main,body.graph section{display:none}body.graph #gv{display:flex;flex
 #ed,#vl{position:fixed;left:12px;top:12px;margin:0;max-height:92vh;overflow:auto;z-index:9;background:var(--panel);color:var(--ink);border:2px solid var(--acc);border-radius:8px;padding:14px}#ed label,#vl label{display:grid;gap:3px;font-size:12px;font-weight:700;color:var(--mute)}#ed input,#ed textarea,#ed select,#vl textarea{font:inherit;font-weight:400;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:6px}
 #ed button,#vl button{padding:6px 16px;border:1px solid var(--acc);border-radius:6px;background:var(--bg);color:var(--acc);font:inherit;cursor:pointer}#ed button[value=ok],#vl button[value=ok]{background:var(--acc);color:var(--bg);font-weight:700}
 #ed fieldset{border:1px solid var(--line);border-radius:5px;margin:0;padding:4px 8px 6px;min-width:0}#ed legend{font-size:12px;font-weight:700;color:var(--mute);padding:0 4px}#ed .cbs{display:flex;flex-wrap:wrap;gap:2px 12px}#ed label.cb{display:flex;align-items:center;gap:4px;font-weight:400;color:var(--ink)}#ed .cb input{padding:0;margin:0}
-#ed .chips{display:flex;flex-wrap:wrap;gap:4px;align-items:center}#ed .chip{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:12px;padding:1px 4px 1px 8px;font-size:12px;background:var(--bg)}#ed .chip button,#ed .lkrow button{padding:0 4px;border:0;background:none;color:var(--mute)}#ed .chips input{flex:1;min-width:8em}#ed .lkrow{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px}
+#ed .chips{display:flex;flex-wrap:wrap;gap:4px;align-items:center}#ed .chip{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:12px;padding:1px 4px 1px 8px;font-size:12px;background:var(--bg)}#ed .chip button,#ed .lkrow button{padding:0 4px;border:0;background:none;color:var(--mute)}#ed .chips input{flex:1;min-width:8em}#ed .chips{position:relative;min-height:36px;padding:3px 6px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg)}#ed .chips:focus-within{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}#ed .chips input,#ed .chips input:focus{border:0;outline:none;box-shadow:none;background:transparent;padding:4px 2px;min-height:0}#ed .chipsug{position:absolute;left:-1px;right:-1px;top:calc(100% + 4px);z-index:5;margin:0;padding:4px;list-style:none;max-height:14em;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh)}#ed .chipsug li{padding:6px 8px;border-radius:4px;cursor:pointer;font-size:13px;line-height:1.35}#ed .chipsug li:hover,#ed .chipsug li[aria-selected=true]{background:var(--ctl)}#ed .lkrow{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px}
 .lka{clear:both;margin-top:6px}  /* the button owns its own line, always last */
 .lka button{display:inline-block}#ed .lkrow select{flex:1;min-width:0}#ed .lkrow .lkc{flex:2}#ed #lkadd{padding:4px 8px;border-style:dashed}
 #vl{left:50%;top:50%;transform:translate(-50%,-50%)}#vl form{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;width:min(1000px,92vw)}#vl form>b,#vl form>small,#vl form>div:last-child{grid-column:1/-1}#vl form>b{font-size:16px}
@@ -830,15 +830,15 @@ aside>.tabs,.top,#flt::before{flex:none}
   <label>Gist <textarea name="gist" rows="2"></textarea></label>
   <fieldset data-n="role"><legend id="grole">Role (tick all that apply, click a name to rename it)</legend><div class="cbs"></div><div class="rnew"><input id="rnew" placeholder="New role name" aria-label="New role name"><button type="button" id="rnewb">Add role</button></div></fieldset>
   <div id="xed"></div>
-  <fieldset><legend id="gpath">Pathways</legend><div class="chips" data-n="pathway"><input list="dlp" aria-label="Add a pathway"></div></fieldset><datalist id="dlp"></datalist>
-  <fieldset><legend id="gfa">Axis A (Enter adds one)</legend><div class="chips" data-n="axisA"><input list="dlf" aria-label="Add axis A value"></div></fieldset>
-  <fieldset><legend id="goc">Axis B (Enter adds one)</legend><div class="chips" data-n="axisB"><input list="dlo" aria-label="Add axis B value"></div></fieldset>
+  <fieldset><legend id="gpath">Pathways</legend><div class="chips" data-n="pathway"><input list="dlp" aria-label="Add a pathway" placeholder="Type or pick one, then press Enter"></div></fieldset><datalist id="dlp"></datalist>
+  <fieldset><legend id="gfa">Axis A</legend><div class="chips" data-n="axisA"><input list="dlf" aria-label="Add axis A value" placeholder="Type or pick one, then press Enter"></div></fieldset>
+  <fieldset><legend id="goc">Axis B</legend><div class="chips" data-n="axisB"><input list="dlo" aria-label="Add axis B value" placeholder="Type or pick one, then press Enter"></div></fieldset>
   <fieldset data-n="direction"><legend id="gdir">Direction (tick all that apply)</legend><div class="cbs"></div></fieldset>
   <fieldset data-n="evidence"><legend>Kind of evidence (tick all that apply)</legend><div class="cbs"></div></fieldset>
   <fieldset data-n="own_claim"><legend>Own or cited claim (tick all that apply)</legend><div class="cbs"></div></fieldset>
   <label>PDF pages (e.g. 12, 14) <input name="pdf_page"></label>
-  <fieldset><legend>Tags (Enter adds one)</legend><div class="chips" data-n="tags"><input aria-label="Add tag"></div></fieldset>
-  <fieldset><legend>Sections (Enter adds one)</legend><div class="chips" data-n="section"><input aria-label="Add section"></div></fieldset>
+  <fieldset><legend>Tags</legend><div class="chips" data-n="tags"><input aria-label="Add tag" placeholder="Type a tag, then press Enter"></div></fieldset>
+  <fieldset><legend>Sections</legend><div class="chips" data-n="section"><input aria-label="Add section" placeholder="Type a section, then press Enter"></div></fieldset>
   <fieldset><legend>Connected readings and claims</legend><div id="lkrows"></div><div class="lka"><button type="button" id="lkadd">+ Add connection</button></div></fieldset>
   <datalist id="dlf"></datalist><datalist id="dlo"></datalist>
   <div><button value="ok">Save</button> <button value="x" formnovalidate>Cancel</button></div>
@@ -1065,7 +1065,7 @@ function rebuildVocabUI(){
   opts($("oc"),"All "+SC.b,VB.axisB_list.concat(["(other)"],extra("axisB")));
   $("dlf").innerHTML=VB.axisA_list.map(v=>`<option value="${esc(v)}">`).join("");
   $("dlo").innerHTML=VB.axisB_list.map(v=>`<option value="${esc(v)}">`).join("");
-  [["lfa",SC.a],["loc",SC.b],["lpw",SC.p],["hfa",SC.a],["hoc",SC.b],["hpw",SC.p],["gfa",SC.a+" (Enter adds one)"],["goc",SC.b+" (Enter adds one)"],["ldir","Change in "+SC.b],["gdir","Direction of "+SC.b+" (tick all that apply)"]].forEach(([i,t])=>{const e=$(i);if(!e)return;  // only the label text, never the control inside it
+  [["lfa",SC.a],["loc",SC.b],["lpw",SC.p],["hfa",SC.a],["hoc",SC.b],["hpw",SC.p],["gfa",SC.a],["goc",SC.b],["ldir","Change in "+SC.b],["gdir","Direction of "+SC.b+" (tick all that apply)"]].forEach(([i,t])=>{const e=$(i);if(!e)return;  // only the label text, never the control inside it
    const n=[...e.childNodes].find(x=>x.nodeType===3&&x.nodeValue.trim());if(n)n.nodeValue=t;else e.insertBefore(document.createTextNode(t),e.firstChild)});
   if($("gc2")){const open=$("graph-options-toggle")?.getAttribute("aria-expanded")==="true";$("gc2").innerHTML=gctl();$("graph-options").hidden=!open;$("graph-options-toggle").setAttribute("aria-expanded",String(open));gsync()}  // direct: a click bubbling out of #gc2 hits the graph handler  // rebuild first: gctl() recreates the inputs, so filling them before this would be wiped
   const rn=(id,v)=>{const e=$(id);if(e&&document.activeElement!==e)e.value=v};rn("rna",SC.a);rn("rnp",SC.p);rn("rnb",SC.b);
@@ -1115,7 +1115,7 @@ if(localStorage.getItem("cv:reopen")!=="false"&&localStorage.getItem("cv:workspa
   $("src").value=reading;
 }
 [["lfa",SC.a],["loc",SC.b],["lpw",SC.p],["hfa",SC.a],["hoc",SC.b],["hpw",SC.p],
- ["gfa",SC.a+" (Enter adds one)"],["goc",SC.b+" (Enter adds one)"],
+ ["gfa",SC.a],["goc",SC.b],
  ["ldir","Change in "+SC.b],["gdir","Direction of "+SC.b+" (tick all that apply)"]].forEach(([i,t])=>{const e=$(i);if(!e)return;  // only the label text, never the control inside it
    const n=[...e.childNodes].find(x=>x.nodeType===3&&x.nodeValue.trim());if(n)n.nodeValue=t;else e.insertBefore(document.createTextNode(t),e.firstChild)});
 const extra=k=>[...new Set(all.filter(c=>inCol(COL[c.src]||[],$("col").value)).flatMap(c=>c[k]).filter(v=>v.startsWith("other:")))].sort();
@@ -2707,6 +2707,29 @@ const lks=()=>[...$("lkrows").children].map(r=>{const to=r.querySelector(".lkto"
   return l}).filter(l=>l.to);
 $("lkrows").addEventListener("change",e=>{if(e.target.classList.contains("lkto")){fillClaimOpts(e.target.closest(".lkrow"))}
   if(!e.target.classList.contains("lkm"))return;const r=e.target.closest(".lkrow");r.querySelector(".lkt").innerHTML=typeOpts(e.target.value)});  // a new model offers its own types
+// Suggestions under a chip field. The WebView's own datalist popup is oversized, dark and covers the form,
+// so the options still come from the datalist but are drawn here: under the field, arrow keys, Enter, Escape.
+F.querySelectorAll(".chips input[list]").forEach(i=>{i.dataset.list=i.getAttribute("list");i.removeAttribute("list");
+  i.setAttribute("role","combobox");i.setAttribute("aria-autocomplete","list");i.setAttribute("aria-expanded","false");i.setAttribute("aria-controls","chipsug")});
+const SUG=document.createElement("ul");SUG.className="chipsug";SUG.id="chipsug";SUG.setAttribute("role","listbox");SUG.hidden=true;let sugAt=-1;
+const sugClose=()=>{SUG.hidden=true;sugAt=-1;if(SUG._for){SUG._for.setAttribute("aria-expanded","false");SUG._for.removeAttribute("aria-activedescendant")}};
+const sugOpen=i=>{const dl=document.getElementById(i.dataset.list),box=i.closest(".chips");if(!dl||!box)return sugClose();
+  const have=new Set([...box.querySelectorAll(".chip")].map(c=>c.dataset.v.toLowerCase())),q=i.value.trim().toLowerCase();
+  const opts=[...new Set([...dl.options].map(o=>o.value))].filter(v=>v&&!have.has(v.toLowerCase())&&(!q||v.toLowerCase().includes(q))).slice(0,30);
+  if(!opts.length)return sugClose();
+  SUG.innerHTML=opts.map((v,k)=>`<li role="option" id="chipsug-${k}" aria-selected="false" data-v="${esc(v)}">${esc(v)}</li>`).join("");
+  SUG._for=i;sugAt=-1;box.append(SUG);SUG.hidden=false;i.setAttribute("aria-expanded","true")};
+const sugMove=k=>{const li=[...SUG.children];if(!li.length)return;sugAt=(sugAt+k+li.length)%li.length;
+  li.forEach((x,j)=>x.setAttribute("aria-selected",String(j===sugAt)));SUG._for.setAttribute("aria-activedescendant",li[sugAt].id);li[sugAt].scrollIntoView({block:"nearest"})};
+const sugPick=v=>{const i=SUG._for;addChip(i.closest(".chips"),v);i.focus();sugOpen(i)};
+F.addEventListener("focusin",e=>{if(e.target.dataset&&e.target.dataset.list)sugOpen(e.target)});
+F.addEventListener("input",e=>{if(e.target.dataset&&e.target.dataset.list)sugOpen(e.target)});
+F.addEventListener("focusout",e=>{if(e.target===SUG._for)setTimeout(()=>{if(document.activeElement!==SUG._for)sugClose()},120)});  // a click on an option lands first
+SUG.addEventListener("mousedown",e=>{const li=e.target.closest("li");if(!li)return;e.preventDefault();sugPick(li.dataset.v)});
+F.addEventListener("keydown",e=>{const i=e.target;if(!i.dataset||!i.dataset.list||SUG.hidden||SUG._for!==i)return;
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();sugMove(e.key==="ArrowDown"?1:-1)}
+  else if(e.key==="Enter"&&sugAt>=0){e.preventDefault();e.stopImmediatePropagation();sugPick(SUG.children[sugAt].dataset.v)}
+  else if(e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();sugClose()}},true);
 F.addEventListener("change",e=>{const d=e.target.closest(".chips");if(d)addChip(d,e.target.value);
   if(e.target.name==="subrole"){e.target.checked?SUBSEL.add(e.target.value):SUBSEL.delete(e.target.value)}
   if(e.target.name==="role")drawSubs()});

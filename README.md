@@ -12,6 +12,12 @@ Read a PDF, save passages as claims, tag them, connect them to other readings, k
 
 Zotero keeps your PDFs and highlights, but it does not draw a graph of how the claims across your readings fit together, and it has no place for your own reading notes. Word can produce a citation, but not the sentence the citation rests on. This is a small viewer that does the reading, the tagging, the notes, the graph, the chat and the Word citation in one place. It was built with Claude Code and with Hermes (connected to DeepSeek Flash), under my supervision.
 
+## Changes in 2.6.6
+
+- The suggestion lists for Pathways, Determinant and Effect in the claim form are drawn by the app: under the field, in the app's colors, with arrow keys, Enter and Escape. The old list covered the form.
+- Pathways, Determinant, Effect, Tags and Sections each look like one input box, with a placeholder that says how to add a value.
+- The tutorial has 22 steps in English and Indonesian and covers every workspace, including printed page numbers, sub-roles, the Roles graph, the Citations tab and the Word citation pane.
+
 ## Changes in 2.6.5
 
 - A **Citations** tab shows whom your readings cite: an author's Universe, People, Find texts, a **Persons map** (each cited person chapter by chapter), **Schools** (groups of persons and the texts between them), and **Add or edit**.
@@ -204,7 +210,7 @@ The same views in a light palette; the scheme is chosen in Settings > Appearance
 
 ## Install
 
-1. Download [`ClaimViewer-Setup-2.6.5.exe`](https://github.com/abd-azzam/Claim-Viewer/releases/latest) and run it. Python is not required.
+1. Download [`ClaimViewer-Setup-2.6.6.exe`](https://github.com/abd-azzam/Claim-Viewer/releases/latest) and run it. Python is not required.
 2. Keep the suggested folder, or choose a writable one. Upgrades retain the previous installation folder.
 3. Setup installs Microsoft Edge WebView2 if it is missing. That step needs an internet connection.
 4. For desktop Word, select **Add Claim Viewer to Microsoft Word's ribbon**. Save documents and close Word before continuing, and approve the Windows administrator prompt.
@@ -212,7 +218,7 @@ The same views in a light palette; the scheme is chosen in Settings > Appearance
 
 Requirements: Windows 10 x64 (1809 or later) or Windows 11. Word integration is optional and requires desktop Word for Windows, Office 2016 or later, with bibliography styles installed.
 
-The installer carries an empty library, the offline PDF assets, the app and the Word component. It excludes the developer's PDFs, claims, conversations, API keys and local Word credentials. Reading and organizing work offline. AI, DOI lookup and online text-to-speech need their services; optional OCR needs Tesseract installed separately. Compare the hash from `Get-FileHash .\ClaimViewer-Setup-2.6.5.exe -Algorithm SHA256` with the `.sha256` file supplied alongside it.
+The installer carries an empty library, the offline PDF assets, the app and the Word component. It excludes the developer's PDFs, claims, conversations, API keys and local Word credentials. Reading and organizing work offline. AI, DOI lookup and online text-to-speech need their services; optional OCR needs Tesseract installed separately. Compare the hash from `Get-FileHash .\ClaimViewer-Setup-2.6.6.exe -Algorithm SHA256` with the `.sha256` file supplied alongside it.
 
 **Windows SmartScreen.** The exe and the installer are unsigned, so the first run stops at *Windows protected your PC*. Only continue if the SHA256 matches: click **More info**, then **Run anyway**. Builds that you make yourself show the same prompt.
 
