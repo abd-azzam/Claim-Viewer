@@ -22,6 +22,8 @@ The installer includes an empty library, offline PDF assets, the app and Word co
 - Determinant, Effect and Pathway values you type on a claim get their own box in Layers instead of “(other)”, appear in the filters as soon as you save, and are offered again in the claim form.
 - The “Selected claim” box above the graphs is gone; the selected claim stays lit in the graph.
 - A column you add in Layers is a full field in the claim Edit form, with chips, suggestions and Add “…”, and the form lists the fields in the Layers order. Values typed there get their own box in Layers.
+- Layers draws no lines to or from “(no pathway)”; its box sits apart at the bottom of the column.
+- More tools is one panel with short rows (Columns, Show, Link by, Lists, View), and Edit lists shows added columns in the Layers order with Save always in reach. Long hints were cut.
 - The tutorial has 22 steps in English and Indonesian and covers every workspace, including printed page numbers, sub-roles, the Roles graph, the Citations tab and the Word citation pane.
 
 ## Changes in 2.6.5
