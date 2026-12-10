@@ -18,6 +18,7 @@ The installer includes an empty library, offline PDF assets, the app and Word co
 
 - The suggestion lists for Pathways, Determinant and Effect in the claim form are drawn by the app: under the field, in the app's colors, with arrow keys, Enter and Escape. The old list covered the form.
 - Pathways, Determinant, Effect, Tags and Sections each look like one input box, with a placeholder that says how to add a value.
+- Typing a new value in Pathways, Determinant or Effect shows Add “…” at the top of the list; pick it to add the value.
 - The tutorial has 22 steps in English and Indonesian and covers every workspace, including printed page numbers, sub-roles, the Roles graph, the Citations tab and the Word citation pane.
 
 ## Changes in 2.6.5
