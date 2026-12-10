@@ -101,7 +101,7 @@ body.graph main,body.graph section{display:none}body.graph #gv{display:flex;flex
 #vl{left:50%;top:50%;transform:translate(-50%,-50%)}#vl form{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;width:min(1000px,92vw)}#vl form>b,#vl form>small,#vl form>div:last-child{grid-column:1/-1}#vl form>b{font-size:16px}
 #vl .col{display:flex;flex-direction:column;gap:8px;min-width:0}
 #vl #xcols{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}  /* sections own their row */
-#vl #xaddrow{grid-column:1/-1}  /* the button stays under every section, never beside one */#vl h4{margin:0}#vl .items{display:grid;gap:6px;max-height:55vh;overflow:auto;padding-right:2px}
+  /* the button stays under every section, never beside one */#vl h4{margin:0}#vl .items{display:grid;gap:6px;max-height:55vh;overflow:auto;padding-right:2px}
 #libp{display:none;flex:1;min-height:0;overflow:auto;margin-top:6px}
 #zflt{display:none;flex:1;min-height:0;overflow:auto}
 #zflt select,#zflt input{max-width:100%;min-width:0}
@@ -314,9 +314,6 @@ body.gz #znav{display:flex}
 #gout .snode.drag,#gout .tnode.drag{cursor:grabbing;opacity:.85;pointer-events:none}
 #gout .node.drag{cursor:grabbing;opacity:.9;pointer-events:none;filter:drop-shadow(0 6px 10px rgba(0,0,0,.45))}
 #gout .tnode.drop rect,#gout .snode.drop rect{stroke:var(--acc);stroke-width:3}
-#gout .e.novia{opacity:.46;filter:blur(.55px);stroke-dasharray:3 6}
-[data-theme="light"] #gout .e.novia{opacity:.5;filter:none}
-#gout .e.novia:hover{opacity:.75;filter:none}
 #gout .tnode.none rect{fill:none;stroke-dasharray:4 3;fill-opacity:0}
 #gout .tnode.none text{fill:var(--mute);font-weight:600}
 body.graph #hr{display:none}
@@ -779,6 +776,39 @@ aside>.tabs,.top,#flt::before{flex:none}
 #ailog{padding:20px;line-height:1.75}
 #ailog .aim.bot{max-width:72ch;margin:0 auto 24px;padding:12px 0;background:transparent;border:0}
 .doi-field{display:flex;align-items:center;gap:5px}.doi-field input{min-width:150px;flex:1}.doi-search{flex:none;padding:5px;min-width:30px}.doi-search .i{width:16px;height:16px}.doi-search[aria-busy=true]{opacity:.5}
+
+/* More tools: one row per setting, a short heading on the left */
+#graph-options{display:grid;gap:10px;margin:4px 0 10px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--rl,10px);background:var(--panel)}
+#graph-options[hidden]{display:none}
+:where(#graph-options) .go-row{display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;gap:10px;margin:0}
+#graph-options .go-h{font-size:12px;font-weight:600;color:var(--mute);letter-spacing:0;text-transform:none;margin:0}
+#graph-options .go-names{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#graph-options .go-names label{display:flex;align-items:center;gap:6px;min-width:0;font-size:12px;color:var(--mute)}
+#graph-options .go-names input{flex:1;min-width:0;height:32px;padding:0 8px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg);color:var(--ink);font:inherit;font-size:13px}
+#graph-options .go-names input:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+#graph-options .go-acts{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+#graph-options .go-lists .go-acts,#graph-options .graph-extra-actions{gap:6px}
+#graph-options #vbg,#graph-options .graph-extra-actions button{flex:0 0 auto;width:auto;height:32px;min-height:32px;padding:0 12px;border:1px solid var(--ctl);border-radius:var(--r);background:var(--bg);color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
+#graph-options #vbg:hover,#graph-options .graph-extra-actions button:hover{border-color:var(--acc);color:var(--acc)}
+#graph-options .gsets{width:auto;grid-column:auto;padding:0}
+@media (max-width:700px){:where(#graph-options) .go-row,#graph-options .go-names{grid-template-columns:1fr}}
+/* Layers: "(no pathway)" stands alone at the bottom of its column, outlined, with no lines */
+#gout .n.lone rect{fill:none;stroke:var(--line);stroke-dasharray:4 3}
+#gout .count{text-transform:none;letter-spacing:0;font-size:12px;font-weight:400}
+/* Edit lists: columns in the Layers order, quiet remove buttons, Save always in reach */
+#vl form{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+#vl #xcols{display:contents}
+#vl h4{display:flex;align-items:center;gap:4px;min-height:26px}
+#vl h4 .xn{flex:1;min-width:0;height:26px;padding:0 6px;border:1px solid transparent;border-radius:var(--r);background:none;color:var(--mute);font:inherit;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+#vl h4 .xn:hover{border-color:var(--line)}
+#vl h4 .xn:focus{border-color:var(--acc);outline:none}
+#vl .it .x,#vl .xdel{min-height:0;border-color:transparent;background:none;color:var(--mute);padding:0 8px}
+#vl .xdel{height:26px}
+#vl .it .x:hover,#vl .xdel:hover,#vl .it .x:focus-visible,#vl .xdel:focus-visible{color:var(--dn);border-color:var(--ctl)}
+#vl #vlfoot{grid-column:1/-1;order:100;position:sticky;bottom:-16px;display:flex;align-items:center;gap:8px;margin:0 -16px -16px;padding:12px 16px;border-top:1px solid var(--line);background:var(--panel)}
+#vl #vlfoot .sp{flex:1}
+#ed .chipsug .sugnone{color:var(--mute);cursor:default}
+#ed .chipsug .sugnone:hover{background:none}
 </style>
 <link rel="stylesheet" href="lib/workspace.css"><link rel="stylesheet" href="lib/provider-settings.css"><script src="lib/source-context.js"></script><script src="lib/provider-settings.js"></script><link rel="stylesheet" href="lib/settings.css"><script src="lib/i18n.js"></script><script src="lib/settings.js?v=close-reading"></script><script src="lib/idea-layout.js"></script><script src="lib/workspace.js?v=verify-draft-excerpts"></script><script defer src="lib/tutorial.js?v=close-reading"></script><link rel="stylesheet" href="lib/reading-guide.css"><script src="lib/reading-guide.js?v=one-note-editor"></script><script src="citations.js"></script><script src="citations-manual.js"></script><script src="lib/citations-view.js"></script></head>
 <body>
@@ -819,8 +849,7 @@ aside>.tabs,.top,#flt::before{flex:none}
   <div class="col" data-c="p"><h4 id="hpw">Pathways</h4><div class="items"></div><button type="button" class="add">+ Add</button></div>
   <div class="col" data-c="o"><h4 id="hoc">Axis B</h4><div class="items"></div><button type="button" class="add">+ Add</button></div>
   <div id="xcols"></div>
-  <div id="xaddrow"><button type="button" id="xadd" title="Add another layer to the graph">+ Add section</button> <small>extra layers sit right of the last box</small></div>
-  <div><button value="ok">Save</button> <button value="x" formnovalidate>Cancel</button></div>
+  <div id="vlfoot"><button type="button" id="xadd" title="Add a column to Layers">+ Add column</button><span class="sp"></span><button value="ok">Save</button><button value="x" formnovalidate>Cancel</button></div>
 </form></dialog>
 
 <dialog id="ed"><form method="dialog" style="display:grid;gap:6px;width:min(420px,40vw)">
@@ -828,14 +857,14 @@ aside>.tabs,.top,#flt::before{flex:none}
   <label>Source <select name="src"></select></label>
   <label>Quote <textarea name="quote" rows="5" required></textarea></label>
   <label>Gist <textarea name="gist" rows="2"></textarea></label>
-  <fieldset data-n="role"><legend id="grole">Role (tick all that apply, click a name to rename it)</legend><div class="cbs"></div><div class="rnew"><input id="rnew" placeholder="New role name" aria-label="New role name"><button type="button" id="rnewb">Add role</button></div></fieldset>
+  <fieldset data-n="role"><legend id="grole" title="Click a role name to rename it">Role</legend><div class="cbs"></div><div class="rnew"><input id="rnew" placeholder="New role name" aria-label="New role name"><button type="button" id="rnewb">Add role</button></div></fieldset>
   <div id="xed"></div>
   <fieldset><legend id="gpath">Pathways</legend><div class="chips" data-n="pathway"><input list="dlp" aria-label="Add a pathway" placeholder="Type or pick one, then press Enter"></div></fieldset><datalist id="dlp"></datalist>
   <fieldset><legend id="gfa">Axis A</legend><div class="chips" data-n="axisA"><input list="dlf" aria-label="Add axis A value" placeholder="Type or pick one, then press Enter"></div></fieldset>
   <fieldset><legend id="goc">Axis B</legend><div class="chips" data-n="axisB"><input list="dlo" aria-label="Add axis B value" placeholder="Type or pick one, then press Enter"></div></fieldset>
-  <fieldset data-n="direction"><legend id="gdir">Direction (tick all that apply)</legend><div class="cbs"></div></fieldset>
-  <fieldset data-n="evidence"><legend>Kind of evidence (tick all that apply)</legend><div class="cbs"></div></fieldset>
-  <fieldset data-n="own_claim"><legend>Own or cited claim (tick all that apply)</legend><div class="cbs"></div></fieldset>
+  <fieldset data-n="direction"><legend id="gdir">Direction</legend><div class="cbs"></div></fieldset>
+  <fieldset data-n="evidence"><legend>Kind of evidence</legend><div class="cbs"></div></fieldset>
+  <fieldset data-n="own_claim"><legend>Own or cited claim</legend><div class="cbs"></div></fieldset>
   <label>PDF pages (e.g. 12, 14) <input name="pdf_page"></label>
   <fieldset><legend>Tags</legend><div class="chips" data-n="tags"><input aria-label="Add tag" placeholder="Type a tag, then press Enter"></div></fieldset>
   <fieldset><legend>Sections</legend><div class="chips" data-n="section"><input aria-label="Add section" placeholder="Type a section, then press Enter"></div></fieldset>
@@ -1053,7 +1082,7 @@ const gsetApply=name=>{const sc=gsetScope(),all=GSETS(),a=all[sc]||(all[sc]={act
   saveED();setVocab();rebuildVocabUI();if(document.body.classList.contains("graph"))graph();
   toast("Lists: "+name)};
 const gsetNav=()=>{const a=gsetCur(),names=Object.keys(a.sets||{});
-  return `<div class="gsets" role="group" aria-label="Sets of lists"><span class="rnh">Sets</span>`
+  return `<div class="gsets" role="group" aria-label="Sets of lists">`
     + names.map(n=>`<button type="button" class="gsetb" data-set="${esc(n)}" aria-pressed="${a.active===n}" title="Use these lists">${esc(String(n).slice(0,16))}</button>`).join("")
     + `<button type="button" class="gsetb" data-set="__new" title="Save the lists on screen as another set">+ Set</button>`
     + (a.active?`<button type="button" class="gsetb" data-set="__del" title="Delete this set; the lists on screen stay">\u00d7</button>`:"")
@@ -1068,12 +1097,12 @@ function rebuildVocabUI(){
   fillAxisFilters();
   $("dlf").innerHTML=listOf("axisA").map(v=>`<option value="${esc(v)}">`).join("");
   $("dlo").innerHTML=listOf("axisB").map(v=>`<option value="${esc(v)}">`).join("");
-  [["lfa",SC.a],["loc",SC.b],["lpw",SC.p],["hfa",SC.a],["hoc",SC.b],["hpw",SC.p],["gfa",SC.a],["goc",SC.b],["ldir","Change in "+SC.b],["gdir","Direction of "+SC.b+" (tick all that apply)"]].forEach(([i,t])=>{const e=$(i);if(!e)return;  // only the label text, never the control inside it
+  [["lfa",SC.a],["loc",SC.b],["lpw",SC.p],["hfa",SC.a],["hoc",SC.b],["hpw",SC.p],["gfa",SC.a],["goc",SC.b],["ldir","Change in "+SC.b],["gdir","Direction of "+SC.b]].forEach(([i,t])=>{const e=$(i);if(!e)return;  // only the label text, never the control inside it
    const n=[...e.childNodes].find(x=>x.nodeType===3&&x.nodeValue.trim());if(n)n.nodeValue=t;else e.insertBefore(document.createTextNode(t),e.firstChild)});
   if($("gc2")){const open=$("graph-options-toggle")?.getAttribute("aria-expanded")==="true";$("gc2").innerHTML=gctl();$("graph-options").hidden=!open;$("graph-options-toggle").setAttribute("aria-expanded",String(open));gsync()}  // direct: a click bubbling out of #gc2 hits the graph handler  // rebuild first: gctl() recreates the inputs, so filling them before this would be wiped
   const rn=(id,v)=>{const e=$(id);if(e&&document.activeElement!==e)e.value=v};rn("rna",SC.a);rn("rnp",SC.p);rn("rnb",SC.b);
   const _nc=$("col").value,_hi=$("rnh");
-  if(_hi)_hi.textContent=_nc?"Box names: they label the graph, the list and the edit box":"Box names: default names for all folders. Pick a folder to override";
+  if(_hi){_hi.textContent=_nc?"Columns":"Columns (all folders)";_hi.title=_nc?"":"Pick a folder to give it its own names"}
   ["rna","rnp","rnb"].forEach(id=>{const e=$(id);if(e)e.disabled=false});
   ["fa","oc","pw","role"].forEach(i=>{const e=$(i);if(e&&![...e.options].some(o=>o.value===e.value))e.value=""});
 }
@@ -1119,7 +1148,7 @@ if(localStorage.getItem("cv:reopen")!=="false"&&localStorage.getItem("cv:workspa
 }
 [["lfa",SC.a],["loc",SC.b],["lpw",SC.p],["hfa",SC.a],["hoc",SC.b],["hpw",SC.p],
  ["gfa",SC.a],["goc",SC.b],
- ["ldir","Change in "+SC.b],["gdir","Direction of "+SC.b+" (tick all that apply)"]].forEach(([i,t])=>{const e=$(i);if(!e)return;  // only the label text, never the control inside it
+ ["ldir","Change in "+SC.b],["gdir","Direction of "+SC.b]].forEach(([i,t])=>{const e=$(i);if(!e)return;  // only the label text, never the control inside it
    const n=[...e.childNodes].find(x=>x.nodeType===3&&x.nodeValue.trim());if(n)n.nodeValue=t;else e.insertBefore(document.createTextNode(t),e.firstChild)});
 const extra=k=>[...new Set(all.filter(c=>inCol(COL[c.src]||[],$("col").value)).flatMap(c=>c[k]).filter(v=>v.startsWith("other:")))].sort();
 // A value you typed on a claim counts as a list item: Layers names it, the filters list it, and the claim form offers it again.
@@ -1494,7 +1523,7 @@ const gExportMenu=()=>{document.querySelectorAll("#gexd").forEach(x=>x.remove())
   document.body.appendChild(d);
   d.addEventListener("click",async e=>{const b=e.target.closest("button[value]");if(!b)return;const k=b.value;d.close();d.remove();if(k!=="cancel")await gExport(k)});
   d.showModal()};
-function gctl(){return `<div class="tabs"><button data-gc="mL">Layers</button><button data-gc="mC">Claim network</button><button data-gc="mK">Connected claims</button><button data-gc="mR">Roles</button><button type="button" data-note-graph aria-haspopup="dialog" class="${["Z","S"].includes(G.m)?"on":""}">Note graph</button></div><button type="button" id="graph-options-toggle" aria-controls="graph-options" aria-expanded="false">More tools <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div id="graph-options" hidden>${["Z","S"].includes(G.m)?"":`<div class="rnw" role="group" aria-label="Box names"><span class="rnh" id="rnh">Box names: they label the graph, the list and the edit box</span><div class="tabs rn"><label title="Left column">Left<input id="rna" aria-label="Left box name" value="${esc(SC.a)}"></label><label title="Middle column">Middle<input id="rnp" aria-label="Middle box name" value="${esc(SC.p)}"></label><label title="Right column">Right<input id="rnb" aria-label="Right box name" value="${esc(SC.b)}"></label></div></div><div class="ck ly" role="group" aria-label="Layers to show"><b>Show</b><span class="rnh">untick the middle box to draw direct lines</span>${ckb("l",[["f",SC.a],["p",SC.p],["o",SC.b],...(VB.xcols||[]).map(x=>[x.k,x.name||x.k])])}</div><div class="tabs"><button type="button" id="vbg" title="Edit the three lists for this folder">Edit lists</button></div>${gsetNav()}<div class="ck lk" role="group" aria-label="Link claims that share"><b>Link by</b>${ckb("k",[["w","wording"],["p",SC.p],["f",SC.a],["o",SC.b]])}</div>`}<div class="graph-extra-actions"><button type="button" data-graph-zoom="reset">Reset zoom</button><button type="button" data-idea-relayout="1">Auto layout</button>${["Z","S"].includes(G.m)?'<button type="button" data-clear-workspace="note-links" aria-haspopup="dialog">Clear Notes graph</button>':""}<button type="button" data-clear-workspace="all-graphs" aria-haspopup="dialog">Clear all graphs</button></div></div><div class="tabs" id="znav" role="group" aria-label="Graph"><button type="button" id="gexp" title="Save this graph as an image">Export</button><button type="button" id="zklink" aria-pressed="${LNK}" title="Show the links between notes. Each one is routed below the graph so it never crosses a pill; with this off, only the open note's links are drawn">Links</button><button type="button" id="zkmerge" aria-pressed="${MERGE}" title="Join all notes of one reading into a single pill">Merge readings</button><button type="button" id="zkback" title="Back to the notes list">Notes list</button><button type="button" id="zkreset" title="Forget the places you dragged nodes to and lay the graph out again">Reset layout</button><button type="button" id="zkgundo" title="Undo the last change">Undo</button><button type="button" id="zkgdel" title="Delete the clicked node (tag, sub-tag or note)">Delete</button></div>`}
+function gctl(){return `<div class="tabs"><button data-gc="mL">Layers</button><button data-gc="mC">Claim network</button><button data-gc="mK">Connected claims</button><button data-gc="mR">Roles</button><button type="button" data-note-graph aria-haspopup="dialog" class="${["Z","S"].includes(G.m)?"on":""}">Note graph</button></div><button type="button" id="graph-options-toggle" aria-controls="graph-options" aria-expanded="false">More tools <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><div id="graph-options" hidden>${["Z","S"].includes(G.m)?"":`<div class="go-row" role="group" aria-labelledby="rnh"><span class="go-h" id="rnh">Columns</span><div class="go-names"><label>Left<input id="rna" aria-label="Left column name" value="${esc(SC.a)}"></label><label>Middle<input id="rnp" aria-label="Middle column name" value="${esc(SC.p)}"></label><label>Right<input id="rnb" aria-label="Right column name" value="${esc(SC.b)}"></label></div></div><div class="go-row ck ly" role="group" aria-label="Columns to show"><b class="go-h" title="Untick a middle column to draw direct lines">Show</b><div class="go-acts">${ckb("l",[["f",SC.a],["p",SC.p],["o",SC.b],...(VB.xcols||[]).map(x=>[x.k,x.name||x.k])])}</div></div><div class="go-row ck lk" role="group" aria-label="Link claims that share"><b class="go-h">Link by</b><div class="go-acts">${ckb("k",[["w","wording"],["p",SC.p],["f",SC.a],["o",SC.b]])}</div></div><div class="go-row go-lists"><span class="go-h">Lists</span><div class="go-acts"><button type="button" id="vbg" title="Edit this folder's lists">Edit lists</button>${gsetNav()}</div></div>`}<div class="go-row"><span class="go-h">View</span><div class="graph-extra-actions"><button type="button" data-graph-zoom="reset">Reset zoom</button><button type="button" data-idea-relayout="1">Auto layout</button>${["Z","S"].includes(G.m)?'<button type="button" data-clear-workspace="note-links" aria-haspopup="dialog">Clear Notes graph</button>':""}<button type="button" data-clear-workspace="all-graphs" aria-haspopup="dialog">Clear all graphs</button></div></div></div><div class="tabs" id="znav" role="group" aria-label="Graph"><button type="button" id="gexp" title="Save this graph as an image">Export</button><button type="button" id="zklink" aria-pressed="${LNK}" title="Show the links between notes. Each one is routed below the graph so it never crosses a pill; with this off, only the open note's links are drawn">Links</button><button type="button" id="zkmerge" aria-pressed="${MERGE}" title="Join all notes of one reading into a single pill">Merge readings</button><button type="button" id="zkback" title="Back to the notes list">Notes list</button><button type="button" id="zkreset" title="Forget the places you dragged nodes to and lay the graph out again">Reset layout</button><button type="button" id="zkgundo" title="Undo the last change">Undo</button><button type="button" id="zkgdel" title="Delete the clicked node (tag, sub-tag or note)">Delete</button></div>`}
 function gsync(){
   const nav=$("gc2").querySelector("#znav"),row=$("graph-action-row");if(nav&&row){const old=row.querySelector("#znav");if(old)old.remove();row.append(nav)}
   document.body.classList.toggle("gnet",G.m==="C");document.body.classList.toggle("gcon",G.m==="K");document.body.classList.toggle("gz",["Z","S"].includes(G.m));document.body.classList.toggle("groles",G.m==="R");
@@ -1636,8 +1665,10 @@ const pOf=c=>(c.pathway||[]).length?c.pathway.map(String):["none"];
   const left=on.map((_,i)=>550-((on.length-1)*step+bw)/2+i*step),col={};on.forEach((k,i)=>col[k]=left[i]);
   on.forEach(k=>{items[k]=items[k].filter(x=>(N[k][x]||0)>0)});  // draw only the boxes this collection has claims for
   if(!on.some(k=>items[k].length))return `<p class="count">${rows.length} claim${rows.length>1?"s":""} here, but none carries a ${esc(SC.a)} or ${esc(SC.b)} tag yet. Open one and use Edit, or pick another Collection.</p>`;
-  const rowsN=Math.max(1,...on.map(k=>items[k].length)),h=top+rowsN*H+10;
-  const pos={};on.forEach(k=>{pos[k]={};items[k].forEach((x,i)=>pos[k][x]=top+i*(rowsN*H/items[k].length)+H/2)});
+  const lone=on.includes("p")&&items.p.includes("none"),list=k=>k==="p"&&lone?items.p.filter(x=>x!=="none"):items[k];
+  const rowsN=Math.max(1,...on.map(k=>list(k).length)),h=top+rowsN*H+10+(lone?H*2:0);
+  const pos={};on.forEach(k=>{pos[k]={};list(k).forEach((x,i,a)=>pos[k][x]=top+i*(rowsN*H/a.length)+H/2)});
+  if(lone)pos.p.none=top+rowsN*H+H*1.1+H/2;  // below the rest, with a gap, so it never reads as part of a chain
   const dom=d=>Object.entries(d).sort((a,b)=>b[1]-a[1])[0]?.[0]||"none";
   let s=`<svg viewBox="0 0 ${W} ${h}" role="img" aria-label="Graph of ${esc(on.map(k=>HD[k]).join(", "))}">`+on.map(k=>`<text class="hd" data-k="${k}" x="${col[k]}" y="22" style="cursor:grab">⠿ ${HD[k]}</text>`).join("");
   const mx=Math.max(1,...[...E.values()].map(e=>e.n));
@@ -1646,12 +1677,12 @@ const pOf=c=>(c.pathway||[]).length?c.pathway.map(String):["none"];
     const sg=Object.entries(e.d).map(([k,v])=>k+" "+v).join(", ");
     const nAll=e.der?rows.filter(c=>tag.f(c).includes(e.x)||tag.o(c).includes(e.y)).length:0;
     const tip=e.der?`${e.x} -> ${e.y}: derived, no claim states this link. Joined through pathway ${e.ps.join(", ")}, where ${e.fc.size} factor claims and ${e.oc.size} outcome claims sit. Sign of those outcome claims: ${sg||"none"}. ${e.ps.length===1?"Click to list those claims.":"Click to list all "+nAll+" claims with this factor or this outcome (more than the claims joined here, because the list filter takes one pathway at most)."}`:`${lab[e.a](e.x)} -> ${lab[e.b](e.y)}: ${e.n} claims${e.b==="o"?" · sign: "+sg:""}. ${e.a==="f"&&e.b==="o"?"Each of these claims carries both tags. Click to list claims with this factor or this outcome (the list filter takes either).":"Click to list them."}`;
-    const np=(e.a==="p"&&e.x==="none")||(e.b==="p"&&e.y==="none");
-    s+=`<path class="e${cls(hitE(e))}${np?" novia":""}" data-a="${e.a}" data-av="${esc(e.x)}" data-b="${e.b}" data-bv="${esc(e.y)}"${e.der&&e.ps.length===1?` data-p="${esc(e.ps[0])}"`:""} d="M${x1},${y1} C${m},${y1} ${m},${y2} ${x2},${y2}" stroke="${c}" stroke-width="${(1+14*Math.sqrt(e.n/mx)).toFixed(1)}"${e.der?` stroke-dasharray="10 6"`:""}><title>${esc(tip)}</title></path>`;});
-  const node=(k,x,y,label,n,kind)=>`<g class="n${cls(kind==="f"?sf.includes(k):kind==="p"?sp.includes(k):kind==="o"?so.includes(k):false)}" data-k="${kind}" data-v="${esc(k)}"><rect x="${x}" y="${y-13}" width="${bw}" height="26" rx="5"/><text x="${x+6}" y="${y+4}">${esc(label.length>24?label.slice(0,23)+"…":label)}</text><text class="cnt" x="${x+bw-6}" y="${y+4}" text-anchor="end">${n||0}</text><title>${esc(label)}: ${n||0} claim tags</title></g>`;
+    if((e.a==="p"&&e.x==="none")||(e.b==="p"&&e.y==="none"))return;  // no pathway is not a link: its box stands alone
+    s+=`<path class="e${cls(hitE(e))}" data-a="${e.a}" data-av="${esc(e.x)}" data-b="${e.b}" data-bv="${esc(e.y)}"${e.der&&e.ps.length===1?` data-p="${esc(e.ps[0])}"`:""} d="M${x1},${y1} C${m},${y1} ${m},${y2} ${x2},${y2}" stroke="${c}" stroke-width="${(1+14*Math.sqrt(e.n/mx)).toFixed(1)}"${e.der?` stroke-dasharray="10 6"`:""}><title>${esc(tip)}</title></path>`;});
+  const node=(k,x,y,label,n,kind)=>`<g class="n${cls(kind==="f"?sf.includes(k):kind==="p"?sp.includes(k):kind==="o"?so.includes(k):false)}${kind==="p"&&k==="none"?" lone":""}" data-k="${kind}" data-v="${esc(k)}"><rect x="${x}" y="${y-13}" width="${bw}" height="26" rx="5"/><text x="${x+6}" y="${y+4}">${esc(label.length>24?label.slice(0,23)+"…":label)}</text><text class="cnt" x="${x+bw-6}" y="${y+4}" text-anchor="end">${n||0}</text><title>${esc(label)}: ${n||0} claim tags</title></g>`;
   on.forEach(k=>items[k].forEach(x=>s+=node(x,col[k],pos[k][x],lab[k](x),N[k][x],k)));
-  return `  <p class="count">${rows.length} claims. Click a box or line to list them. Number = claims.</p>
-  <div class="lg"><span><i style="background:var(--acc)"></i>${esc(SC.a)}</span><span><i style="background:var(--dp)"></i>${esc(SC.b)} +</span><span><i style="background:var(--dn)"></i>${esc(SC.b)} -</span><span><i style="background:var(--dm)"></i>mixed</span><span><i style="background:var(--mute)"></i>no change / not assessed</span><span>Sign = change in the named value, not good or bad. Line color = most common sign.</span>${on.join("")==="fo"?`<span>Solid line = one claim carries both ${esc(SC.a)} and ${esc(SC.b)}. Width = number of such claims.</span><span>Dashed line = derived: ${esc(SC.a)} and ${esc(SC.b)} claims sit on the same ${esc(SC.p)}, but no claim states the link. Width = shared ${esc(SC.p)}s.</span>`:""}</div>`+s+"</svg>";
+  return `  <p class="count">${rows.length} claims. Click a box or line to list them.</p>
+  <div class="lg"><span><i style="background:var(--acc)"></i>${esc(SC.a)}</span><span><i style="background:var(--dp)"></i>${esc(SC.b)} +</span><span><i style="background:var(--dn)"></i>${esc(SC.b)} -</span><span><i style="background:var(--dm)"></i>mixed</span><span><i style="background:var(--mute)"></i>no change / not assessed</span><span>Line color: the most common sign of change.</span>${on.join("")==="fo"?`<span>Solid line = one claim carries both ${esc(SC.a)} and ${esc(SC.b)}. Width = number of such claims.</span><span>Dashed line = derived: ${esc(SC.a)} and ${esc(SC.b)} claims sit on the same ${esc(SC.p)}, but no claim states the link. Width = shared ${esc(SC.p)}s.</span>`:""}</div>`+s+"</svg>";
 }
 function wireColDrag(){  // drag one column header onto another and the two columns trade places
   const g=$("gout");if(!g||g._cw)return;g._cw=1;
@@ -2721,9 +2752,10 @@ const sugOpen=i=>{const dl=document.getElementById(i.dataset.list),box=i.closest
   const all_=[...new Set([...dl.options].map(o=>o.value))],typed=i.value.replace(/\s+/g," ").trim();
   const opts=all_.filter(v=>v&&!have.has(v.toLowerCase())&&(!q||v.toLowerCase().includes(q))).slice(0,30);
   const isNew=typed&&!have.has(q)&&!all_.some(v=>v.toLowerCase()===q);  // a value not in the list yet is offered first
-  if(!opts.length&&!isNew)return sugClose();
+  if(!opts.length&&!isNew&&(typed||all_.length))return sugClose();
   SUG.innerHTML=(isNew?`<li role="option" class="sugadd" id="chipsug-new" aria-selected="false" data-v="${esc(typed)}">Add “<b>${esc(typed)}</b>”</li>`:"")
-    +opts.map((v,k)=>`<li role="option" id="chipsug-${k}" aria-selected="false" data-v="${esc(v)}">${esc(v)}</li>`).join("");
+    +opts.map((v,k)=>`<li role="option" id="chipsug-${k}" aria-selected="false" data-v="${esc(v)}">${esc(v)}</li>`).join("")
+    ||`<li class="sugnone" role="option" aria-disabled="true">No values yet. Type one, then press Enter.</li>`;
   SUG._for=i;sugAt=-1;box.append(SUG);SUG.hidden=false;i.setAttribute("aria-expanded","true")};
 const sugMove=k=>{const li=[...SUG.children];if(!li.length)return;sugAt=(sugAt+k+li.length)%li.length;
   li.forEach((x,j)=>x.setAttribute("aria-selected",String(j===sugAt)));SUG._for.setAttribute("aria-activedescendant",li[sugAt].id);li[sugAt].scrollIntoView({block:"nearest"})};
@@ -2731,10 +2763,10 @@ const sugPick=v=>{const i=SUG._for;addChip(i.closest(".chips"),v);i.focus();sugO
 F.addEventListener("focusin",e=>{if(e.target.dataset&&e.target.dataset.list)sugOpen(e.target)});
 F.addEventListener("input",e=>{if(e.target.dataset&&e.target.dataset.list)sugOpen(e.target)});
 F.addEventListener("focusout",e=>{if(e.target===SUG._for)setTimeout(()=>{if(document.activeElement!==SUG._for)sugClose()},120)});  // a click on an option lands first
-SUG.addEventListener("mousedown",e=>{const li=e.target.closest("li");if(!li)return;e.preventDefault();sugPick(li.dataset.v)});
+SUG.addEventListener("mousedown",e=>{const li=e.target.closest("li");if(!li||li.dataset.v==null)return;e.preventDefault();sugPick(li.dataset.v)});
 F.addEventListener("keydown",e=>{const i=e.target;if(!i.dataset||!i.dataset.list||SUG.hidden||SUG._for!==i)return;
   if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();sugMove(e.key==="ArrowDown"?1:-1)}
-  else if(e.key==="Enter"&&sugAt>=0){e.preventDefault();e.stopImmediatePropagation();sugPick(SUG.children[sugAt].dataset.v)}
+  else if(e.key==="Enter"&&sugAt>=0&&SUG.children[sugAt].dataset.v!=null){e.preventDefault();e.stopImmediatePropagation();sugPick(SUG.children[sugAt].dataset.v)}
   else if(e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();sugClose()}},true);
 F.addEventListener("change",e=>{const d=e.target.closest(".chips");if(d)addChip(d,e.target.value);
   if(e.target.name==="subrole"){e.target.checked?SUBSEL.add(e.target.value):SUBSEL.delete(e.target.value)}
@@ -2811,7 +2843,9 @@ const xcolsOf=()=>VOC().xcols||[];
 const drawX=()=>{const box=$("xcols");if(!box)return;
   box.innerHTML=xcolsOf().map(x=>`<div class="col" data-c="${esc(x.k)}"><h4><input class="xn" value="${esc(x.name||x.k)}" aria-label="Layer name"> <button type="button" class="xdel" title="Remove this layer, keeping the claims">✕</button></h4><div class="items"></div><button type="button" class="add">+ Add</button></div>`).join("");
   xcolsOf().forEach(x=>{const d=box.querySelector(`[data-c="${CSS.escape(x.k)}"] .items`);
-    if(d)d.innerHTML=((VOC().x||{})[x.k]||[]).map(v=>row(x.k,"",v)).join("")})};
+    if(d)d.innerHTML=((VOC().x||{})[x.k]||[]).map(v=>row(x.k,"",v)).join("")});
+  const DEF=["f","p","o",...xcolsOf().map(x=>x.k)],O=(VOC().order||[]).filter(k=>DEF.includes(k)).concat(DEF.filter(k=>!(VOC().order||[]).includes(k)));
+  VL.querySelectorAll(".col").forEach(c=>c.style.order=String(O.indexOf(c.dataset.c)+1))};  // the columns stand in the Layers order
 VL.addEventListener("pointerdown",e=>{if(e.target.closest(".xdel"))e.preventDefault()});  // a blur here re-draws the row and the click never lands
 VL.addEventListener("click",e=>{const b=e.target.closest(".xdel");if(!b)return;
   const cid=$("col").value||"",v=ED.v=ED.v||{};v[cid]=v[cid]||{};const _v=v[cid];
