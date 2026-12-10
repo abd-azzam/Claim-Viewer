@@ -19,6 +19,7 @@ Zotero keeps your PDFs and highlights, but it does not draw a graph of how the c
 - Typing a new value in Pathways, Determinant or Effect shows Add “…” at the top of the list; pick it to add the value.
 - Determinant, Effect and Pathway values you type on a claim get their own box in Layers instead of “(other)”, appear in the filters as soon as you save, and are offered again in the claim form.
 - The “Selected claim” box above the graphs is gone; the selected claim stays lit in the graph.
+- A column you add in Layers is a full field in the claim Edit form, with chips, suggestions and Add “…”, and the form lists the fields in the Layers order. Values typed there get their own box in Layers.
 - The tutorial has 22 steps in English and Indonesian and covers every workspace, including printed page numbers, sub-roles, the Roles graph, the Citations tab and the Word citation pane.
 
 ## Changes in 2.6.5
