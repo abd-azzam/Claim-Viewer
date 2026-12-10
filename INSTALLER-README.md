@@ -4,7 +4,7 @@ Windows desktop library for PDFs, claims, notes, research chat and Word citation
 
 ## Install
 
-1. Run **ClaimViewer-Setup-2.6.5.exe**. Python is not required.
+1. Run **ClaimViewer-Setup-2.6.6.exe**. Python is not required.
 2. Keep the suggested folder, or choose a writable folder. Upgrades retain the previous installation folder.
 3. Setup installs Microsoft Edge WebView2 if missing. That step needs an internet connection.
 4. For desktop Word, select **Add Claim Viewer to Microsoft Word's ribbon**. Save documents and close Word before continuing. Approve the Windows administrator prompt for the Word component.
@@ -13,6 +13,12 @@ Windows desktop library for PDFs, claims, notes, research chat and Word citation
 Requirements: Windows 10 x64 (1809 or later) or Windows 11. Word integration is optional and requires desktop Word for Windows, Office 2016 or later, with bibliography styles installed. Both Word bitnesses are packaged. Word for the web and macOS Word are not supported by this installer.
 
 The installer includes an empty library, offline PDF assets, the app and Word component. It excludes the developer's PDFs, claims, conversations, API keys and local Word credentials. This release is unsigned; verify the download source and compare the adjacent SHA256 file before sharing or installing it.
+
+## Changes in 2.6.6
+
+- The suggestion lists for Pathways, Determinant and Effect in the claim form are drawn by the app: under the field, in the app's colors, with arrow keys, Enter and Escape. The old list covered the form.
+- Pathways, Determinant, Effect, Tags and Sections each look like one input box, with a placeholder that says how to add a value.
+- The tutorial has 22 steps in English and Indonesian and covers every workspace, including printed page numbers, sub-roles, the Roles graph, the Citations tab and the Word citation pane.
 
 ## Changes in 2.6.5
 
@@ -121,7 +127,7 @@ Citations use native CITATION fields; bibliography uses BIBLIOGRAPHY. Add biblio
 
 Use Settings' backup action before updating. Save and close Word. Run the new installer into the existing app folder. Library, PDFs and local state are preserved. First launch refreshes the interface from the installed template while retaining embedded research data; `index.html.previous` keeps the prior page.
 
-Compare the installer hash from `Get-FileHash .\ClaimViewer-Setup-2.6.5.exe -Algorithm SHA256` with `ClaimViewer-Setup-2.6.5.exe.sha256` supplied alongside it.
+Compare the installer hash from `Get-FileHash .\ClaimViewer-Setup-2.6.6.exe -Algorithm SHA256` with `ClaimViewer-Setup-2.6.6.exe.sha256` supplied alongside it.
 
 Settings' **Open data folder** action locates your data. A legacy Program Files executable can use another folder through `data-root.txt`. Library deletions update counts and retain recovery files in `data/deleted-readings`. Restore manually with the app closed, or restore a backup; copying back only a PDF does not restore its library record.
 
