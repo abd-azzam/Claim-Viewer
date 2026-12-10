@@ -188,7 +188,7 @@ body:has(dialog[open]) #hl,body:has(dialog[open]) #hr{display:none!important}  /
   color:var(--mute);line-height:1.45;max-height:110px;overflow:auto}
 #vl .it{display:flex;gap:4px}#vl .dg{cursor:grab;color:var(--mut,var(--muted));user-select:none;padding:0 2px;align-self:center;font-size:15px}#vl .it{cursor:grab}#vl .it.drag{cursor:grabbing;opacity:.45}#vl .it input,#vl .it .x{cursor:auto}#vl .it input{flex:1;min-width:0;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:6px}#vl .it .k{flex:0 0 40px;text-align:center;font-weight:700}#vl .x{padding:2px 9px;color:var(--dn);border-color:var(--line)}#vl .add{border-style:dashed}
 .bar{position:sticky;top:0;z-index:5;background:var(--bg);padding:14px 0 6px;margin:0;display:flex;gap:6px;align-items:center;flex-wrap:wrap}.bar button,.bar .gbtn{margin:0;padding:4px 10px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);font:inherit;cursor:pointer}.bar button:hover,.bar .gbtn:hover{border-color:var(--acc)}#count button{margin-left:8px;padding:1px 8px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--acc);font:inherit;cursor:pointer}button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,.card:focus-visible,.gbtn:focus-within{outline:2px solid var(--acc);outline-offset:2px}
-.selbar{border:1px solid var(--acc);border-radius:6px;padding:8px 10px;margin:8px 0;font-size:13px;background:var(--panel)}.selbar button,.gbtn{margin-left:8px;padding:3px 8px;border:1px solid var(--acc);border-radius:5px;background:var(--bg);color:var(--acc);font:inherit;cursor:pointer}
+
 .lg{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--mute);margin:6px 0}.lg i{display:inline-block;width:18px;height:4px;vertical-align:middle;margin-right:4px}
 .lk-supporting{--c:var(--dp)}.lk-against{--c:var(--dn)}.lk-ambiguous{--c:var(--dm)}
 .tag.lk{border-color:var(--c);color:var(--c);font-weight:600}
@@ -1058,13 +1058,16 @@ const gsetNav=()=>{const a=gsetCur(),names=Object.keys(a.sets||{});
     + `<button type="button" class="gsetb" data-set="__new" title="Save the lists on screen as another set">+ Set</button>`
     + (a.active?`<button type="button" class="gsetb" data-set="__del" title="Delete this set; the lists on screen stay">\u00d7</button>`:"")
     + `</div>`};
+function fillAxisFilters(){const a=$("fa").value,b=$("oc").value;  // the choice on screen survives a refill
+  opts($("fa"),"All "+SC.a,listOf("axisA").concat(["(other)"],extra("axisA")));
+  opts($("oc"),"All "+SC.b,listOf("axisB").concat(["(other)"],extra("axisB")));
+  $("fa").value=a;$("oc").value=b}
 function rebuildVocabUI(){
   opts($("role"),"All roles",Object.keys(VB.roles).map(r=>({v:r,l:ROLE()[r]})));
   opts($("pw"),"All "+SC.p,Object.keys(VB.pathways).map(k=>({v:k,l:VB.pathways[k]})).concat([{v:"none",l:"no pathway"}]));
-  opts($("fa"),"All "+SC.a,VB.axisA_list.concat(["(other)"],extra("axisA")));
-  opts($("oc"),"All "+SC.b,VB.axisB_list.concat(["(other)"],extra("axisB")));
-  $("dlf").innerHTML=VB.axisA_list.map(v=>`<option value="${esc(v)}">`).join("");
-  $("dlo").innerHTML=VB.axisB_list.map(v=>`<option value="${esc(v)}">`).join("");
+  fillAxisFilters();
+  $("dlf").innerHTML=listOf("axisA").map(v=>`<option value="${esc(v)}">`).join("");
+  $("dlo").innerHTML=listOf("axisB").map(v=>`<option value="${esc(v)}">`).join("");
   [["lfa",SC.a],["loc",SC.b],["lpw",SC.p],["hfa",SC.a],["hoc",SC.b],["hpw",SC.p],["gfa",SC.a],["goc",SC.b],["ldir","Change in "+SC.b],["gdir","Direction of "+SC.b+" (tick all that apply)"]].forEach(([i,t])=>{const e=$(i);if(!e)return;  // only the label text, never the control inside it
    const n=[...e.childNodes].find(x=>x.nodeType===3&&x.nodeValue.trim());if(n)n.nodeValue=t;else e.insertBefore(document.createTextNode(t),e.firstChild)});
   if($("gc2")){const open=$("graph-options-toggle")?.getAttribute("aria-expanded")==="true";$("gc2").innerHTML=gctl();$("graph-options").hidden=!open;$("graph-options-toggle").setAttribute("aria-expanded",String(open));gsync()}  // direct: a click bubbling out of #gc2 hits the graph handler  // rebuild first: gctl() recreates the inputs, so filling them before this would be wiped
@@ -1119,6 +1122,10 @@ if(localStorage.getItem("cv:reopen")!=="false"&&localStorage.getItem("cv:workspa
  ["ldir","Change in "+SC.b],["gdir","Direction of "+SC.b+" (tick all that apply)"]].forEach(([i,t])=>{const e=$(i);if(!e)return;  // only the label text, never the control inside it
    const n=[...e.childNodes].find(x=>x.nodeType===3&&x.nodeValue.trim());if(n)n.nodeValue=t;else e.insertBefore(document.createTextNode(t),e.firstChild)});
 const extra=k=>[...new Set(all.filter(c=>inCol(COL[c.src]||[],$("col").value)).flatMap(c=>c[k]).filter(v=>v.startsWith("other:")))].sort();
+// A value you typed on a claim counts as a list item: Layers names it, the filters list it, and the claim form offers it again.
+// ponytail: only claims you added or edited; values from imported ledgers stay under "(other)".
+const typedVals=k=>{const ed=ED.m||{};return U(all.filter(c=>!c.del&&(c.status==="user"||ed[kc(c)])).flatMap(c=>c[k]||[]).map(v=>String(v).trim()).filter(v=>v&&!v.startsWith("other:")))};
+const listOf=k=>U((k==="axisA"?VB.axisA_list:VB.axisB_list).concat(typedVals(k)));
 opts($("fa"),"All "+SC.a,VB.axisA_list.concat(["(other)"],extra("axisA")));
 opts($("oc"),"All "+SC.b,VB.axisB_list.concat(["(other)"],extra("axisB")));
 const isOther=(v,list)=>!!v&&!list.includes(v);
@@ -1145,7 +1152,7 @@ function pass(c){
   if(pw){const p=(c.pathway||[]).map(String);
     if(pw==="none"?p.length:!p.includes(pw))return false;}
   const fa=$("fa").value,oc=$("oc").value;
-  const fm=c.axisA.includes(fa)||(fa==="(other)"&&c.axisA.some(v=>isOther(v,VB.axisA_list))),om=c.axisB.includes(oc)||(oc==="(other)"&&c.axisB.some(v=>isOther(v,VB.axisB_list)));
+  const fm=c.axisA.includes(fa)||(fa==="(other)"&&c.axisA.some(v=>isOther(v,listOf("axisA")))),om=c.axisB.includes(oc)||(oc==="(other)"&&c.axisB.some(v=>isOther(v,listOf("axisB"))));
   if(fa&&oc?!(fm||om):(fa&&!fm)||(oc&&!om))return false;
   if($("rl").value==="opp"&&!(c.opp&&c.opp.length))return false;
   if($("rl").value==="rel"&&!(c.rel&&c.rel.length))return false;
@@ -1585,16 +1592,16 @@ function layerGraph(rows,sc){
   const on=ORD.filter(k=>G.l[k]!==0),bw=170,H=34,top=40,W=1100,step=275;
   const xName=k=>((VB.xcols||[]).find(x=>x.k===k)||{}).name||k;
   const pwName=k=>k==="none"?"(no pathway)":String(VB.pathways[k]||k);
-  const bucket=(v,list)=>list.includes(v)?v:"(other)";
-  const items={f:V.axisA_list.concat(["(other)"]),p:Object.keys(VB.pathways).concat(["none"]),o:V.axisB_list.concat(["(other)"])};
+  const bucket=(v,list)=>list.includes(v)?v:"(other)",LA=listOf("axisA"),LB=listOf("axisB");
+  const items={f:LA.concat(["(other)"]),p:U(Object.keys(VB.pathways).concat(typedVals("pathway"))).concat(["none"]),o:LB.concat(["(other)"])};
   XC.forEach(k=>items[k]=(VB.x[k]||[]).concat(["(other)"]));
   const lab={f:k=>k,p:pwName,o:k=>k},HD={f:SC.a,p:SC.p,o:SC.b};
   XC.forEach(k=>{lab[k]=v=>v;HD[k]=xName(k)});
 const pOf=c=>(c.pathway||[]).length?c.pathway.map(String):["none"];
   const faSel=$("fa").value,ocSel=$("oc").value;  // a claim may carry several tags; with a filter on, only the chosen one may draw a box
-  const tag={f:c=>{if(c.__via)return[];const v=U(c.axisA.map(x=>bucket(x,V.axisA_list)));return faSel&&faSel!=="(other)"?v.filter(x=>x===faSel):v},
+  const tag={f:c=>{if(c.__via)return[];const v=U(c.axisA.map(x=>bucket(x,LA)));return faSel&&faSel!=="(other)"?v.filter(x=>x===faSel):v},
     p:pOf,
-    o:c=>{const v=U(c.axisB.map(x=>bucket(x,V.axisB_list)));return ocSel&&ocSel!=="(other)"?v.filter(x=>x===ocSel):v}};  // __via: pulled in for what it connects to, not for its own left-column tag
+    o:c=>{const v=U(c.axisB.map(x=>bucket(x,LB)));return ocSel&&ocSel!=="(other)"?v.filter(x=>x===ocSel):v}};  // __via: pulled in for what it connects to, not for its own left-column tag
   XC.forEach(k=>tag[k]=c=>c.__via?[]:U(((c.x&&c.x[k])||[]).map(v=>bucket(v,VB.x[k]||[]))));
   // box number = distinct claims (what the click lists); edge number = distinct claims carrying both tags
   const N={f:{},p:{},o:{}},E=new Map();XC.forEach(k=>N[k]={});
@@ -1641,9 +1648,7 @@ const pOf=c=>(c.pathway||[]).length?c.pathway.map(String):["none"];
     s+=`<path class="e${cls(hitE(e))}${np?" novia":""}" data-a="${e.a}" data-av="${esc(e.x)}" data-b="${e.b}" data-bv="${esc(e.y)}"${e.der&&e.ps.length===1?` data-p="${esc(e.ps[0])}"`:""} d="M${x1},${y1} C${m},${y1} ${m},${y2} ${x2},${y2}" stroke="${c}" stroke-width="${(1+14*Math.sqrt(e.n/mx)).toFixed(1)}"${e.der?` stroke-dasharray="10 6"`:""}><title>${esc(tip)}</title></path>`;});
   const node=(k,x,y,label,n,kind)=>`<g class="n${cls(kind==="f"?sf.includes(k):kind==="p"?sp.includes(k):kind==="o"?so.includes(k):false)}" data-k="${kind}" data-v="${esc(k)}"><rect x="${x}" y="${y-13}" width="${bw}" height="26" rx="5"/><text x="${x+6}" y="${y+4}">${esc(label.length>24?label.slice(0,23)+"…":label)}</text><text class="cnt" x="${x+bw-6}" y="${y+4}" text-anchor="end">${n||0}</text><title>${esc(label)}: ${n||0} claim tags</title></g>`;
   on.forEach(k=>items[k].forEach(x=>s+=node(x,col[k],pos[k][x],lab[k](x),N[k][x],k)));
-  const bar=sc?`<div class="selbar"><b>Selected claim:</b> ${esc(sc.srcTitle.slice(0,40))} · ${esc(sc.quote.slice(0,220))}…<br>Stands at: ${SC.p} ${sp.map(pwName).map(esc).join(" + ")}${sf.length?" → "+esc(SC.a)+" "+esc(sf.join(", ")):""}${so.length?" → "+esc(SC.b)+" "+esc(so.join(", "))+" (change "+esc(sc.direction.join(" / ")||"?")+")":""}${sf.length||so.length?"":". It has no "+esc(SC.a)+" or "+esc(SC.b)+" tag (role "+esc(sc.role.join(", "))+"), so it has no line. It counts only in the "+esc(SC.p)+" box."}<button type="button" data-gb>Back to list</button></div>`:"";
-  return `${bar}
-  <p class="count">${rows.length} claims. Click a box or line to list them. Number = claims.</p>
+  return `  <p class="count">${rows.length} claims. Click a box or line to list them. Number = claims.</p>
   <div class="lg"><span><i style="background:var(--acc)"></i>${esc(SC.a)}</span><span><i style="background:var(--dp)"></i>${esc(SC.b)} +</span><span><i style="background:var(--dn)"></i>${esc(SC.b)} -</span><span><i style="background:var(--dm)"></i>mixed</span><span><i style="background:var(--mute)"></i>no change / not assessed</span><span>Sign = change in the named value, not good or bad. Line color = most common sign.</span>${on.join("")==="fo"?`<span>Solid line = one claim carries both ${esc(SC.a)} and ${esc(SC.b)}. Width = number of such claims.</span><span>Dashed line = derived: ${esc(SC.a)} and ${esc(SC.b)} claims sit on the same ${esc(SC.p)}, but no claim states the link. Width = shared ${esc(SC.p)}s.</span>`:""}</div>`+s+"</svg>";
 }
 function wireColDrag(){  // drag one column header onto another and the two columns trade places
@@ -1696,9 +1701,7 @@ function netGraph(rows,sc){
     s+=`<path class="ce${opp?" opp":by==="t"?" tag":""}${si>=0?(si===i||si===j?" hit":" dim"):""}" d="M${a[0].toFixed(1)},${a[1].toFixed(1)} Q${qx.toFixed(1)},${qy.toFixed(1)} ${b[0].toFixed(1)},${b[1].toFixed(1)}"/>`;});
   shown.forEach((c,i)=>{const[x,y]=pt(i);
     s+=`<g class="nn${si>=0?(i===si||nb.has(i)?" hit":" dim"):""}" data-s="${esc(c.src)}" data-id="${esc(c.id)}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="7" fill="${colr(c)}"/><title>${esc(c.srcTitle.slice(0,40)+" · "+(c.gist||c.quote||"").slice(0,140))}</title></g>`;});
-  const bar=sc?`<div class="selbar"><b>Selected claim:</b> ${esc(sc.srcTitle.slice(0,40))} · ${esc(sc.quote.slice(0,220))}…<br>${si>=0?"Linked to "+nb.size+" of "+(n-1)+" other claims drawn here. Its links and neighbors are lit.":"It is not among the claims drawn here."}<button type="button" data-gb>Back to list</button></div>`:"";
-  return `${bar}
-  <p class="count">${n} of ${rows.length} claims${rows.length>n?" (first "+CAP+" only, so narrow the list with the filters on the left)":""}. ${E.length} links. Click a dot to open that claim in the list.</p>
+  return `  <p class="count">${n} of ${rows.length} claims${rows.length>n?" (first "+CAP+" only, so narrow the list with the filters on the left)":""}. ${E.length} links. Click a dot to open that claim in the list.</p>
   <div class="lg"><span><i style="background:var(--mute)"></i>similar wording</span><span><i style="background:var(--acc)"></i>shares a checked tag</span><span><i style="background:var(--dn)"></i>same ${esc(SC.b)} value, opposite sign</span><span>Wording link = word overlap (TF-IDF cosine at least 0.15), not meaning. Opposite-sign pairs include tag errors, so read both quotes.</span></div>
   <div class="lg">Dot color = reading: ${srcs.map(id=>{const c=shown.find(x=>x.src===id);return `<span><i style="background:${colr(c)}"></i>${esc(c.srcTitle.slice(0,30))}</span>`}).join("")}</div>`+s+"</svg>";
 }
@@ -1739,9 +1742,7 @@ function linkGraph(rows,sc){
     const out=[...E.values()].filter(e=>e.a===s.id).reduce((q,e)=>q+e.n,0),inn=[...E.values()].filter(e=>e.b===s.id).reduce((q,e)=>q+e.n,0);
     return `<g class="ln${cls(hitN(s.id))}" data-s="${esc(s.id)}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}"/><text class="lnl" x="${lx.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="${an}">${esc(s.title.length>34?s.title.slice(0,33)+"…":s.title)}</text><title>${esc(s.title)}: ${out} claims link out, ${inn} link in. Click to list this reading's claims.</title></g>`}).join("");
   const defs="<defs>"+Object.keys(LT).concat(au.length?"_auto":[]).map(t=>`<marker id="lkm-${t}" viewBox="0 0 15 12" refX="0" refY="6" markerWidth="15" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto"><path d="M0,0 L15,6 L0,12z" fill="${LKC[t]}"/></marker>`).join("")+"</defs>";
-  const bar=sc?`<div class="selbar"><b>Selected claim:</b> ${esc(sc.srcTitle.slice(0,40))} · ${esc(sc.quote.slice(0,220))}…<br>${sk.length?"Declared "+sc.links.map(l=>esc(l.t)+" → "+esc((S.find(s=>s.id===l.to)||{}).title||l.to)).join(", ")+". Its arrows are lit.":"This claim has no declared connection. Open it with Edit and pick a Connected reading and a Connection."}<button type="button" data-gb>Back to list</button></div>`:"";
-  return `${bar}
-  <p class="count">${total} link${total!==1?"s":""} in ${E.size-au.slice(0,LKCAP).length} arrow${E.size-au.slice(0,LKCAP).length!==1?"s":""}${au.length?`, plus ${Math.min(au.length,LKCAP)} computed cites arrow${Math.min(au.length,LKCAP)>1?"s":""} (dashed gray)${auCut?`, the strongest of ${au.length}`:""}`:""}. Click an arrow to list its claims, a dot to list that reading's claims.</p>
+  return `  <p class="count">${total} link${total!==1?"s":""} in ${E.size-au.slice(0,LKCAP).length} arrow${E.size-au.slice(0,LKCAP).length!==1?"s":""}${au.length?`, plus ${Math.min(au.length,LKCAP)} computed cites arrow${Math.min(au.length,LKCAP)>1?"s":""} (dashed gray)${auCut?`, the strongest of ${au.length}`:""}`:""}. Click an arrow to list its claims, a dot to list that reading's claims.</p>
   <div class="lg"><span>Arrow points from the reading that holds the claim to the reading it connects to. Each arrow is named with its connection and the number of claims; width grows with that number. A loop = the claim connects to a claim in its own reading. The chips above filter by connection.</span></div>`+`<svg viewBox="0 0 900 ${2*R+180}" role="img" aria-label="Connections between ${n} readings">${defs}${paths}${nodes}${labs}</svg>`;
 }
 function toList(set){
@@ -2595,7 +2596,7 @@ const roleClaims=(pill,x,y)=>{const src=pill.dataset.src,rows=pill.dataset.ids.s
   setTimeout(()=>document.addEventListener("pointerdown",ev=>{if(!d.contains(ev.target))d.remove()},{once:true}),0)};
 $("gout").addEventListener("keydown",e=>{const p=e.target.closest&&e.target.closest(".rg .snode[data-ids]");if(p&&(e.key==="Enter"||e.key===" ")){e.preventDefault();const r=p.getBoundingClientRect();roleClaims(p,r.left,r.bottom)}});
 $("gv").addEventListener("click",e=>{
-  if(e.target.closest("[data-gb]"))return show("list");const p=e.target.closest(".e"),n=e.target.closest(".n"),d=e.target.closest(".nn");
+  const p=e.target.closest(".e"),n=e.target.closest(".n"),d=e.target.closest(".nn");
   // the notes list follows the click: tag and sub-tag filters set to what was clicked
   const follow=(t,s)=>{show("notes");zkFillFilters();$("zft").value=t;
     if($("zft").value!==t&&$("zsrc")&&$("zsrc").value){$("zsrc").value="";zkFillFilters();$("zft").value=t}  // ponytail: the tag can sit in another reading, so drop the reading filter once; a tag outside the folder stays on "Any"
@@ -2754,7 +2755,8 @@ async function editor(c){
   SUBSEL=new Set(v.subrole||[]);setCb("role",v.role);setCb("direction",v.direction);setCb("evidence",v.evidence);setCb("own_claim",v.own_claim.map(b=>b?"1":"0"));
   ["pathway","axisA","axisB","section","tags"].forEach(n=>setChips(n,v[n]));
   F.elements.pdf_page.value=v.pdf_page.join(", ");
-  {const known=[...new Set(Object.values(VOC().p||{}))].filter(Boolean).sort((a,b)=>a.localeCompare(b));  // exactly this folder's pathway list
+  $("dlf").innerHTML=listOf("axisA").map(v=>`<option value="${esc(v)}">`).join("");$("dlo").innerHTML=listOf("axisB").map(v=>`<option value="${esc(v)}">`).join("");  // values typed since the page loaded are offered too
+  {const known=[...new Set(Object.values(VOC().p||{}).concat(typedVals("pathway")))].filter(Boolean).sort((a,b)=>a.localeCompare(b));  // this folder's pathway list and the ones you typed
    $("dlp").innerHTML=known.map(n=>`<option value="${esc(n)}">`).join("")}
   $("xed").innerHTML=(VB.xcols||[]).map(x=>`<label>${esc(x.name||x.k)} <input name="xe:${esc(x.k)}" value="${esc(((v.x&&v.x[x.k])||[]).join(", "))}" placeholder="comma separated"></label>`).join("");
   $("lkrows").innerHTML="";v.links.forEach(addLink);
@@ -2776,7 +2778,7 @@ F.addEventListener("submit",e=>{
     Object.assign(c,f);if(!ED.a.includes(c))ED.m[k]={...ED.m[k],...f};theClaim=c;}
   else{const s=g("src"),c={...f,id:"u"+Date.now(),src:s,srcTitle:DATA.sources.find(x=>x.id===s).title,status:"user",cite_page:f.pdf_page.join(", ")};
     all.push(c);ED.a.push(c);sel=s+c.id;theClaim=c;}
-  saveED();if(!k&&!pass(theClaim))showNewClaim(theClaim);else refresh();
+  saveED();fillAxisFilters();if(!k&&!pass(theClaim))showNewClaim(theClaim);else refresh();  // a value typed on this claim joins the filters at once
   {const _t=$("toast");if(_t)_t.hidden=true}  // a refusal about an earlier attempt must not sit over a successful save
 });
 // No duplicate sweep. It used to hide same-text claims you had added, silently at first and with a
