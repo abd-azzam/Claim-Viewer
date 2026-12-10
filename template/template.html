@@ -1126,6 +1126,8 @@ const extra=k=>[...new Set(all.filter(c=>inCol(COL[c.src]||[],$("col").value)).f
 // ponytail: only claims you added or edited; values from imported ledgers stay under "(other)".
 const typedVals=k=>{const ed=ED.m||{};return U(all.filter(c=>!c.del&&(c.status==="user"||ed[kc(c)])).flatMap(c=>c[k]||[]).map(v=>String(v).trim()).filter(v=>v&&!v.startsWith("other:")))};
 const listOf=k=>U((k==="axisA"?VB.axisA_list:VB.axisB_list).concat(typedVals(k)));
+const typedX=k=>{const ed=ED.m||{};return U(all.filter(c=>!c.del&&(c.status==="user"||ed[kc(c)])).flatMap(c=>(c.x&&c.x[k])||[]).map(v=>String(v).trim()).filter(Boolean))};
+const xList=k=>U(((VB.x||{})[k]||[]).concat(typedX(k)));  // an added Layers column: its list plus the values typed on claims
 opts($("fa"),"All "+SC.a,VB.axisA_list.concat(["(other)"],extra("axisA")));
 opts($("oc"),"All "+SC.b,VB.axisB_list.concat(["(other)"],extra("axisB")));
 const isOther=(v,list)=>!!v&&!list.includes(v);
@@ -1594,7 +1596,7 @@ function layerGraph(rows,sc){
   const pwName=k=>k==="none"?"(no pathway)":String(VB.pathways[k]||k);
   const bucket=(v,list)=>list.includes(v)?v:"(other)",LA=listOf("axisA"),LB=listOf("axisB");
   const items={f:LA.concat(["(other)"]),p:U(Object.keys(VB.pathways).concat(typedVals("pathway"))).concat(["none"]),o:LB.concat(["(other)"])};
-  XC.forEach(k=>items[k]=(VB.x[k]||[]).concat(["(other)"]));
+  const XL={};XC.forEach(k=>{XL[k]=xList(k);items[k]=XL[k].concat(["(other)"])});
   const lab={f:k=>k,p:pwName,o:k=>k},HD={f:SC.a,p:SC.p,o:SC.b};
   XC.forEach(k=>{lab[k]=v=>v;HD[k]=xName(k)});
 const pOf=c=>(c.pathway||[]).length?c.pathway.map(String):["none"];
@@ -1602,7 +1604,7 @@ const pOf=c=>(c.pathway||[]).length?c.pathway.map(String):["none"];
   const tag={f:c=>{if(c.__via)return[];const v=U(c.axisA.map(x=>bucket(x,LA)));return faSel&&faSel!=="(other)"?v.filter(x=>x===faSel):v},
     p:pOf,
     o:c=>{const v=U(c.axisB.map(x=>bucket(x,LB)));return ocSel&&ocSel!=="(other)"?v.filter(x=>x===ocSel):v}};  // __via: pulled in for what it connects to, not for its own left-column tag
-  XC.forEach(k=>tag[k]=c=>c.__via?[]:U(((c.x&&c.x[k])||[]).map(v=>bucket(v,VB.x[k]||[]))));
+  XC.forEach(k=>tag[k]=c=>c.__via?[]:U(((c.x&&c.x[k])||[]).map(v=>bucket(v,XL[k]))));
   // box number = distinct claims (what the click lists); edge number = distinct claims carrying both tags
   const N={f:{},p:{},o:{}},E=new Map();XC.forEach(k=>N[k]={});
   rows.forEach(c=>on.forEach(k=>tag[k](c).forEach(x=>N[k][x]=(N[k][x]||0)+1)));
@@ -2758,7 +2760,13 @@ async function editor(c){
   $("dlf").innerHTML=listOf("axisA").map(v=>`<option value="${esc(v)}">`).join("");$("dlo").innerHTML=listOf("axisB").map(v=>`<option value="${esc(v)}">`).join("");  // values typed since the page loaded are offered too
   {const known=[...new Set(Object.values(VOC().p||{}).concat(typedVals("pathway")))].filter(Boolean).sort((a,b)=>a.localeCompare(b));  // this folder's pathway list and the ones you typed
    $("dlp").innerHTML=known.map(n=>`<option value="${esc(n)}">`).join("")}
-  $("xed").innerHTML=(VB.xcols||[]).map(x=>`<label>${esc(x.name||x.k)} <input name="xe:${esc(x.k)}" value="${esc(((v.x&&v.x[x.k])||[]).join(", "))}" placeholder="comma separated"></label>`).join("");
+  F.querySelectorAll("fieldset[data-x]").forEach(n=>n.remove());  // the last claim's extra columns
+  {const t=document.createElement("div");
+   t.innerHTML=(VB.xcols||[]).map(x=>{const k=esc(x.k),nm=esc(x.name||x.k);return `<fieldset data-x="${k}"><legend>${nm}</legend><div class="chips" data-n="x_${k}"><input data-list="dlx_${k}" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="chipsug" aria-label="Add ${nm} value" placeholder="Type or pick one, then press Enter"></div><datalist id="dlx_${k}">${xList(x.k).map(o=>`<option value="${esc(o)}">`).join("")}</datalist></fieldset>`}).join("");
+   const box=k=>k==="f"?CH("axisA"):k==="p"?CH("pathway"):k==="o"?CH("axisB"):t.querySelector(`.chips[data-n="x_${CSS.escape(k)}"]`);
+   const DEF=["f","p","o",...(VB.xcols||[]).map(x=>x.k)],ORD=(VB.order||[]).filter(k=>DEF.includes(k)).concat(DEF.filter(k=>!(VB.order||[]).includes(k)));
+   let at=$("xed");ORD.forEach(k=>{const b=box(k),f=b&&b.closest("fieldset");if(f){at.after(f);at=f}})}  // the form lists the layers in the order Layers draws them
+  (VB.xcols||[]).forEach(x=>setChips("x_"+x.k,(v.x&&v.x[x.k])||[]));
   $("lkrows").innerHTML="";v.links.forEach(addLink);
   F.elements.src.disabled=!!c||!!$("pdfsel").value;D.show();F.elements.quote.focus();
 }
@@ -2768,7 +2776,7 @@ F.addEventListener("submit",e=>{
   if(!k){const _s=g("src"),_it=DATA.sources.find(x=>x.id===_s),_o=$("pdfsel").value;
    if(!_it){e.preventDefault();window.toast("Choose a reading for this claim.");return}
    if(_o&&_s!==_o){e.preventDefault();window.toast("A new claim must belong to the open PDF, so it was not saved.");return}}
-  const _x={};(VB.xcols||[]).forEach(x=>{const i=F.elements["xe:"+x.k];if(i)_x[x.k]=i.value.split(",").map(t=>t.trim()).filter(Boolean)});
+  const _x={};(VB.xcols||[]).forEach(x=>{if(CH("x_"+x.k))_x[x.k]=ch("x_"+x.k)});
   const f=norm({quote:g("quote"),gist:g("gist"),role:rl.length?rl:["OTHER"],subrole:[...SUBSEL].filter(s=>rl.includes(subOf(s)[0])),section:ch("section"),axisA:ch("axisA"),axisB:ch("axisB"),tags:ch("tags"),direction:cb("direction"),
     evidence:cb("evidence"),own_claim:cb("own_claim").map(v=>v==="1"),links:lks(),
     pdf_page:g("pdf_page").split(/[,\s]+/).map(Number).filter(n=>n>0).sort((a,b)=>a-b),pathway:ch("pathway")});  // free text: whatever the user typed is kept as the pathway name
