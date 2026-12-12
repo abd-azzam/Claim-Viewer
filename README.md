@@ -24,6 +24,8 @@ Zotero keeps your PDFs and highlights, but it does not draw a graph of how the c
 - More tools is one panel with short rows (Columns, Show, Link by, Lists, View), and Edit lists shows added columns in the Layers order with Save always in reach. Long hints were cut.
 - Deleting a Library folder now deletes its subfolders, the PDFs only in them, and their claims, after it asks. The PDF files go to the recovery folder; a PDF that is also in another folder stays.
 - Adding a PDF that is already in the Library (same file, or same file name) asks whether to replace it. Yes keeps claims and details; No skips the same file, or adds a different one as a second copy.
+- The Library stays usable while a folder is deleted: the views rebuild once at the end, and a message counts the PDFs.
+- You can add another set of PDFs while one is importing. The file picker opens at once, and the sets import one after another.
 - The tutorial has 22 steps in English and Indonesian and covers every workspace, including printed page numbers, sub-roles, the Roles graph, the Citations tab and the Word citation pane.
 
 ## Changes in 2.6.5
