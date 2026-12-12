@@ -3155,15 +3155,17 @@ async function deleteLibraryReading(id){
   drawLibTable();toast('Deleted from library');
 }
 function adoptLib(r){Object.keys(LIB).forEach(k=>delete LIB[k]);Object.assign(LIB,r.library);LIBMT=r.mtime;LIBSEED=true;store.set('cv:lib',JSON.stringify(LIB))}
-function dropClaims(src){  // a deleted reading's claims are deleted too, and leave any note that held them
-  const keys=new Set(all.filter(c=>c.src===src).map(c=>{c.del=true;return kc(c)}));
+function dropClaims(srcs){  // a deleted reading's claims are deleted too, and leave any note that held them
+  const set=new Set(srcs),keys=new Set(all.filter(c=>set.has(c.src)).map(c=>{c.del=true;return kc(c)}));
   if(!keys.size)return;keys.forEach(k=>{if(!ED.d.includes(k))ED.d.push(k)});saveED();
   let touched=false;Object.values(ZK.notes||{}).forEach(n=>{if(n.claims&&n.claims.some(k=>keys.has(k))){n.claims=n.claims.filter(k=>!keys.has(k));touched=true}});
   if(touched)zkSave();
 }
 // Deleting a folder deletes what is only in it: its subfolders, their PDFs (to the recovery folder) and claims.
 // A reading that also sits in another folder stays and only leaves these.
+let folderBusy=false;  // the Library stays usable while the files go; the views rebuild once at the end
 async function deleteFolder(id){
+  if(folderBusy)return toast("A folder is still being deleted.");
   const gone=new Set([id,...LIB.collections.filter(c=>ANC[c.id]&&ANC[c.id].has(id)).map(c=>c.id)]);
   const inside=Object.entries(LIB.items).filter(([,it])=>(it.collections||[]).some(x=>gone.has(x)));
   const doomed=inside.filter(([,it])=>it.collections.every(x=>gone.has(x))).map(([k])=>k),shared=inside.length-doomed.length;
@@ -3173,10 +3175,15 @@ async function deleteFolder(id){
     +(shared?"\n"+n(shared,"PDF")+" also in another folder "+(shared===1?"stays":"stay")+".":"");
   if(!await nask(q,"Delete","Cancel"))return;
   if(doomed.length&&!window.pywebview?.api?.delete_library_item)return toast("Delete needs the Claim Viewer app.");
-  for(const k of doomed){
+  folderBusy=true;const done=[];let failed="";
+  try{for(const k of doomed){
+    toast("Deleting "+(done.length+1)+" of "+doomed.length+"…",0,600000);
     const r=await pywebview.api.delete_library_item(k);
-    if(!r?.ok){toast(r?.error||"Could not delete "+k+". The folder stays.",1,6000);return drawLib()}
-    dropClaims(k);adoptLib(r);await window.removeReadingFromViewer(k)}
+    if(!r?.ok){failed=r?.error||"Could not delete "+k+".";break}
+    adoptLib(r);done.push(k)}
+   if(done.length){dropClaims(done);await window.removeReadingFromViewer(done)}
+  }finally{folderBusy=false}
+  if(failed){toast(failed+" The folder stays.",1,6000);return drawLib()}
   LIB.collections=LIB.collections.filter(c=>!gone.has(c.id));
   Object.values(LIB.items).forEach(it=>{if(Array.isArray(it.collections))it.collections=it.collections.filter(x=>!gone.has(x))});
   DATA.sources.forEach(s=>s.col=s.col.filter(x=>!gone.has(x)));
@@ -3491,7 +3498,7 @@ const watchImport=()=>{const t=setInterval(async()=>{try{
   if(!(window.pywebview&&pywebview.api&&pywebview.api.import_progress))return;
   const p=await pywebview.api.import_progress();if(!p)return;
   if(p.finished&&(p.total||0)>0)return;
-  progShow(true,"Importing "+Math.min((p.done||0)+1,p.total||1)+" of "+(p.total||1)+(p.file?" \u00b7 "+String(p.file).slice(0,40):""),p.done||0,p.total||1)
+  progShow(true,"Importing "+Math.min((p.done||0)+1,p.total||1)+" of "+(p.total||1)+(p.file?" \u00b7 "+String(p.file).slice(0,40):"")+(importSets>1?" \u00b7 "+(importSets-1)+" more set"+(importSets>2?"s":"")+" waiting":""),p.done||0,p.total||1)
 }catch(e){}},350);return()=>clearInterval(t)};
 const rememberImportDates=async ids=>{
   const unstamped=ids.filter(id=>LIB.items[id]&&!LIB.items[id].addedAt);
@@ -3510,9 +3517,19 @@ const withDuplicates=async r=>{
   if(!a||!a.ok){toast((a&&a.error)||"Could not finish the duplicates",1,6000);return r}
   for(const id of a.replaced)if(window.forgetReadingBytes)await window.forgetReadingBytes(id);
   return {...r,duplicates:[],added:(r.added||[]).concat(a.added),replaced:a.replaced,library:a.library}};
+// Sets of PDFs import one after another, so the next one can be picked or dropped while one is running.
+let importChain=Promise.resolve(),importSets=0;
+const queueImport=job=>{importSets++;if(importSets>1)libMsg("Added to the queue.");
+  importChain=importChain.then(job).catch(e=>libMsg("Import failed: "+e.message)).finally(()=>{importSets--});return importChain};
 const importInto=async(folder,paths)=>{
   if(!(window.pywebview&&pywebview.api&&pywebview.api.import_pdfs))return libMsg("Adding PDFs needs the app window.");
   libMsg(folder?"Choose PDFs for "+cPath(folder)+"\u2026":"Choose PDFs\u2026");
+  if(!paths&&pywebview.api.pick_pdfs){  // pick first: the picker opens even while another set imports
+    let p=null;try{p=await pywebview.api.pick_pdfs()}catch(e){p={error:e.message}}
+    if(!p||p.error)return libMsg("Could not open the file picker: "+((p&&p.error)||"no answer"));
+    paths=p.paths;if(!paths.length)return libMsg("")}
+  return queueImport(()=>runImport(folder,paths))};
+const runImport=async(folder,paths)=>{
   let r=null;const stopW=watchImport();progShow(true,"Importing\u2026",0,1);
   try{r=await apito(paths?pywebview.api.import_pdfs(folder||"",paths):pywebview.api.import_pdfs(folder||""),300000)}
   catch(e){return libMsg(e.message==="tmo"?"The import did not answer. Try again.":"Import failed: "+e.message)}
@@ -3527,7 +3544,7 @@ const importInto=async(folder,paths)=>{
     +((r.failed&&r.failed.length)?" "+r.failed.length+" skipped: "+r.failed[0][0]+" ("+r.failed[0][1]+").":""));
   relib();drawLibTable();
   const first=r.added[0];
-  if([...$("pdfsel").options].some(o=>o.value===first)){$("pdfsel").value=first;showPdf(first)}
+  if(importSets<=1&&[...$("pdfsel").options].some(o=>o.value===first)){$("pdfsel").value=first;showPdf(first)}  // not while more sets wait: the reader stays where you are
 };
 // the folder panel's own status line is the message sink; in the table view it is hidden, so say it
 const libMsg=t=>{const m=$("libmsg");if(m){m.textContent=t;if(t&&/failed|needs/.test(t))toast(t,1,6000)}else toast(t,1,4000)};
@@ -3545,6 +3562,7 @@ const dropPdfs=async(fileList,folder)=>{
     items.push({name:f.name,b64});
   }
   if(!(pywebview.api&&pywebview.api.import_pdf_data))return libMsg("Adding PDFs needs the app window.");
+  return queueImport(async()=>{
   let r=null;const stopW=watchImport();progShow(true,"Importing "+items.length+" PDF"+(items.length===1?"":"s")+"\u2026",0,items.length);
   try{r=await apito(pywebview.api.import_pdf_data(items,folder||""),600000)}
   catch(e){return libMsg(e.message==="tmo"?"The import did not answer. Try again.":"Import failed: "+e.message)}
@@ -3557,7 +3575,7 @@ const dropPdfs=async(fileList,folder)=>{
   libMsg((r.added||[]).length+" PDF"+((r.added||[]).length===1?"":"s")+" added by drop"+(r.replaced&&r.replaced.length?" · "+r.replaced.length+" replaced":"")
     +((r.failed&&r.failed.length)?" \u00b7 "+r.failed.length+" skipped: "+r.failed[0][0]+" ("+r.failed[0][1]+")":""));
   relib();drawLibTable();
-};
+  })};
 // Internal drags change the folder assignment while keeping the existing PDF path.
 (()=>{
   const table=$("libtbl"),tree=$("libtree");
@@ -5479,15 +5497,15 @@ if(hpPop){hpPop.innerHTML=swHTML;
 document.addEventListener("keydown",e=>{if(e.key==="Escape")hide();if(e.altKey&&e.key==="a"){const x=sel_();if(x)capture(x.q,x.pg,rectsNow())}});
 rd.addEventListener("scroll",()=>{cm.hidden=true});
 lpn.onclick=()=>{};  // the toolbar picker is gone; use Library > PDF on a folder
-window.removeReadingFromViewer=async id=>{const k=id.toLowerCase();
- HID.add(k);store.set("cv:hide",JSON.stringify([...HID]));
- try{store.set("cv:src",JSON.stringify(JSON.parse(store.get("cv:src")||"[]").filter(x=>x.id.toLowerCase()!==k)))}catch(e){}
- const d=await db;if(d)await new Promise(r=>{const t=d.transaction("p","readwrite");t.objectStore("p").delete(k);t.oncomplete=t.onerror=t.onabort=()=>r()});
- delete files[k];DATA.sources=DATA.sources.filter(x=>x.id.toLowerCase()!==k);
- for(let i=all.length-1;i>=0;i--)if(String(all[i].src).toLowerCase()===k)all.splice(i,1);
- for(let i=readingTabs.length-1;i>=0;i--)if(readingTabs[i].toLowerCase()===k)readingTabs.splice(i,1);
- paintReadingTabs(cur===id?'':cur);
- if(cur===id&&window.cvIdle)window.cvIdle();if(window.raStop)window.raStop();relib();
+window.removeReadingFromViewer=async ids=>{const ks=new Set([].concat(ids).map(i=>String(i).toLowerCase())),has=v=>ks.has(String(v).toLowerCase());  // one rebuild for any number of readings
+ ks.forEach(k=>HID.add(k));store.set("cv:hide",JSON.stringify([...HID]));
+ try{store.set("cv:src",JSON.stringify(JSON.parse(store.get("cv:src")||"[]").filter(x=>!has(x.id))))}catch(e){}
+ const d=await db;if(d)await new Promise(r=>{const t=d.transaction("p","readwrite"),st=t.objectStore("p");ks.forEach(k=>st.delete(k));t.oncomplete=t.onerror=t.onabort=()=>r()});
+ ks.forEach(k=>delete files[k]);DATA.sources=DATA.sources.filter(x=>!has(x.id));
+ for(let i=all.length-1;i>=0;i--)if(has(all[i].src))all.splice(i,1);
+ for(let i=readingTabs.length-1;i>=0;i--)if(has(readingTabs[i]))readingTabs.splice(i,1);
+ const open=has(cur);paintReadingTabs(open?'':cur);
+ if(open&&window.cvIdle)window.cvIdle();if(window.raStop)window.raStop();relib();
 };
 window.forgetReadingBytes=async id=>{const k=id.toLowerCase();delete files[k];
  const d=await db;if(d)await new Promise(r=>{const t=d.transaction("p","readwrite");t.objectStore("p").delete(k);t.oncomplete=t.onerror=t.onabort=()=>r()});

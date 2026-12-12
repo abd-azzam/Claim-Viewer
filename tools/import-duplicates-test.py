@@ -29,6 +29,7 @@ assert (tmp / 'pdf' / 'paper (2).pdf').read_bytes() == b'%PDF new content, longe
 r = api.import_pdfs('', [str(changed.rename(pick / 'paper.pdf'))])
 d = r['duplicates']
 assert len(d) == 1 and d[0]['id'].startswith('paper'), r
+api.resolve_duplicates([x['token'] for x in d], False)  # answer it: an unanswered question keeps its staged file
 tmp2 = pick / 'paper.pdf'; tmp2.write_bytes(b'%PDF third version of it')
 r = api.import_pdfs('', [str(tmp2)])
 a = api.resolve_duplicates([d['token'] for d in r['duplicates']], True)
@@ -38,4 +39,15 @@ assert any(p.read_bytes() == b'%PDF old content' for p in (tmp / 'data' / 'repla
 assert 'paper' not in json.loads((tmp / 'ocr.json').read_text())
 assert 'paper' in json.loads((tmp / 'library.json').read_text())['items']
 assert not list((tmp / 'data' / 'pending-replace').glob('*.pdf'))  # every staged file was used or removed
+# two sets started at the same moment: the lock makes them run one after the other, so neither overwrites the other
+import threading
+sets = [pick / 'one.pdf', pick / 'two.pdf']
+for k, f in enumerate(sets):
+    f.write_bytes(b'%PDF set ' + str(k).encode() * (k + 3))
+slow = launch.Api._import_pdfs
+launch.Api._import_pdfs = lambda self, c, p: (__import__('time').sleep(0.3), slow(self, c, p))[1]
+threads = [threading.Thread(target=api.import_pdfs, args=('', [str(f)])) for f in sets]
+[t.start() for t in threads]; [t.join() for t in threads]
+items = json.loads((tmp / 'library.json').read_text())['items']
+assert 'one' in items and 'two' in items, items.keys()
 print('import-duplicates-test ok')

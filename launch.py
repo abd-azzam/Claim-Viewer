@@ -198,6 +198,7 @@ RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"
 # Progress of a running import, read by the page while import_pdfs is still working.
 _IMPORT = {"total": 0, "done": 0, "file": "", "finished": True}
 _PENDING = {}  # token -> a duplicate PDF waiting for the user's Replace / No
+_IMPORT_LOCK = threading.Lock()  # one import writes the library at a time; further sets wait their turn
 
 
 def _stage_duplicate(stage, src, rid, name, identical, collection, lib):
@@ -706,7 +707,19 @@ class Api:
         finally:
             shutil.rmtree(tmpdir, ignore_errors=True)
 
+    def pick_pdfs(self):
+        """Only the file picker, so a new set can be chosen while an earlier one is still importing."""
+        try:
+            picked = _dialog(webview.FileDialog.OPEN, allow_multiple=True, file_types=("PDF files (*.pdf)",))
+        except Exception as e:
+            return {"error": str(e)}
+        return {"paths": [str(p) for p in picked or []]}
+
     def import_pdfs(self, collection="", paths=None):
+        with _IMPORT_LOCK:
+            return self._import_pdfs(collection, paths)
+
+    def _import_pdfs(self, collection="", paths=None):
         if paths:  # testing hook: the native dialog cannot be driven from the page
             picked = list(paths)
         else:
@@ -722,8 +735,8 @@ class Api:
         added, failed, duplicates = [], [], []
         had = {k.lower(): k for k in lib["items"]}  # what the library held before this pick
         stage = os.path.join(ROOT, "data", "pending-replace")
-        shutil.rmtree(stage, ignore_errors=True)
-        _PENDING.clear()
+        if not _PENDING:  # leftovers from a closed app; a waiting question keeps its files
+            shutil.rmtree(stage, ignore_errors=True)
         taken = {k.lower() for k in lib["items"]}
         try:  # NTFS is case-insensitive: "Smith.pdf" and "smith.pdf" are the same file on disk
             taken |= {os.path.splitext(f)[0].lower() for f in os.listdir(PDF_DIR)}
@@ -825,6 +838,10 @@ class Api:
         return {"added": added, "failed": failed, "duplicates": duplicates, "library": lib, "filled": filled}  # the page adopts this: its in-memory LIB is stale after a write
 
     def resolve_duplicates(self, tokens, replace=False):
+        with _IMPORT_LOCK:
+            return self._resolve_duplicates(tokens, replace)
+
+    def _resolve_duplicates(self, tokens, replace=False):
         """Replace: the new file takes the reading's place; the old files go to the recovery folder and claims and
         details stay. No: an identical file is dropped; a different file with the same name is added as a copy."""
         try:
