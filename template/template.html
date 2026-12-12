@@ -809,6 +809,7 @@ aside>.tabs,.top,#flt::before{flex:none}
 #vl #vlfoot .sp{flex:1}
 #ed .chipsug .sugnone{color:var(--mute);cursor:default}
 #ed .chipsug .sugnone:hover{background:none}
+#nask p{white-space:pre-line}
 </style>
 <link rel="stylesheet" href="lib/workspace.css"><link rel="stylesheet" href="lib/provider-settings.css"><script src="lib/source-context.js"></script><script src="lib/provider-settings.js"></script><link rel="stylesheet" href="lib/settings.css"><script src="lib/i18n.js"></script><script src="lib/settings.js?v=close-reading"></script><script src="lib/idea-layout.js"></script><script src="lib/workspace.js?v=verify-draft-excerpts"></script><script defer src="lib/tutorial.js?v=close-reading"></script><link rel="stylesheet" href="lib/reading-guide.css"><script src="lib/reading-guide.js?v=one-note-editor"></script><script src="citations.js"></script><script src="citations-manual.js"></script><script src="lib/citations-view.js"></script></head>
 <body>
@@ -830,7 +831,7 @@ aside>.tabs,.top,#flt::before{flex:none}
   <label class="f w" for="lt" title="Set in Edit: Connected reading and Connection">Connected to reading<select id="lt"></select></label>
   </div>
   <div id="libp">
-    <p class="lhint">Folders hold readings. A reading can sit in more than one folder. <b>+</b> adds a sub-folder, <b>✕</b> removes one.</p>
+    <p class="lhint">Folders hold readings. A reading can sit in more than one folder. <b>+</b> adds a sub-folder. <b>✕</b> deletes one, with the PDFs only in it.</p>
     <div id="libtree"></div>
     <div class="libadd"><button type="button" id="libroot" title="Add a folder at the top level">+ Folder</button><span id="libmsg"></span></div>
   </div>
@@ -973,9 +974,9 @@ const HID=new Set((()=>{try{return JSON.parse(localStorage.getItem("cv:hide")||"
 DATA.sources=DATA.sources.filter(s=>!HID.has(s.id.toLowerCase()));
 const $=id=>document.getElementById(id);
 // in-app confirm: a native MessageBox can open behind a full-screen window and never answer
-const nask=text=>new Promise(res=>{const d=document.createElement("dialog");d.id="nask";d.className="ask";
-  d.innerHTML='<p></p><div><button value="0" autofocus>Cancel</button><button value="1">OK</button></div>';
-  d.firstChild.textContent=text;
+const nask=(text,ok="OK",no="Cancel")=>new Promise(res=>{const d=document.createElement("dialog");d.id="nask";d.className="ask";
+  d.innerHTML='<p></p><div><button value="0" autofocus></button><button value="1"></button></div>';
+  d.firstChild.textContent=text;d.querySelector('[value="0"]').textContent=no;d.querySelector('[value="1"]').textContent=ok;
   const finish=ok=>{d.onclose=null;d.close();d.remove();res(ok)};
   d.querySelectorAll("button").forEach(b=>b.onclick=()=>finish(b.value==="1"));
   d.onclose=()=>finish(false);document.body.append(d);d.showModal()});
@@ -2926,7 +2927,7 @@ function drawLib(){const _p=performance.now();
       +`<button type="button" class="lcol${kids[id]?"":" sp"}" data-col="${esc(id)}" aria-expanded="${LCOLL.has(id)?"false":"true"}" title="${kids[id]?(LCOLL.has(id)?"Show":"Hide")+" what is inside":""}">${kids[id]?(LCOLL.has(id)?"\u25b8":"\u25be"):""}</button>`
       +`<input value="${esc(n)}" readonly aria-label="Folder name (double-click to rename)"><span class="cnt">${cnt}</span>`
       +`<button type="button" class="lpdf" title="Add PDFs to ${esc(n)}">PDF</button>`+`<button type="button" class="lsub" title="Add a sub-folder inside ${esc(n)}">+</button>`
-      +`<button type="button" class="ldel" title="Delete this folder (readings and claims stay)">\u2715</button></div>`}).join("")
+      +`<button type="button" class="ldel" title="Delete this folder, its PDFs and their claims">\u2715</button></div>`}).join("")
     ||'<div class="lrow">No folders yet. Add one below.</div>';
   drawLibTable();
   perf("drawLib",_p);
@@ -3145,14 +3146,42 @@ const libSave=async(snapshot)=>{
 const metaSave=(id)=>{libSave()};
 async function deleteLibraryReading(id){
   if(!LIB.items[id])return;
-  if(!await nask('Delete “'+(LIB.items[id].title||id)+'” from the library? Its PDF and metadata will be kept in the app’s recovery folder.','Delete reading'))return;
+  if(!await nask('Delete “'+(LIB.items[id].title||id)+'” from the library? Its PDF and details go to the recovery folder.','Delete','Cancel'))return;
   if(!window.pywebview?.api?.delete_library_item)return toast('Delete needs the Claim Viewer app.');
   const r=await pywebview.api.delete_library_item(id);
   if(!r?.ok)return toast(r?.error||'Could not delete this reading',1,6000);
-  Object.keys(LIB).forEach(k=>delete LIB[k]);Object.assign(LIB,r.library);LIBMT=r.mtime;LIBSEED=true;
-  store.set('cv:lib',JSON.stringify(LIB));
+  adoptLib(r);
   if(window.removeReadingFromViewer)await window.removeReadingFromViewer(id);else{DATA.sources=DATA.sources.filter(s=>s.id!==id);relib()}
   drawLibTable();toast('Deleted from library');
+}
+function adoptLib(r){Object.keys(LIB).forEach(k=>delete LIB[k]);Object.assign(LIB,r.library);LIBMT=r.mtime;LIBSEED=true;store.set('cv:lib',JSON.stringify(LIB))}
+function dropClaims(src){  // a deleted reading's claims are deleted too, and leave any note that held them
+  const keys=new Set(all.filter(c=>c.src===src).map(c=>{c.del=true;return kc(c)}));
+  if(!keys.size)return;keys.forEach(k=>{if(!ED.d.includes(k))ED.d.push(k)});saveED();
+  let touched=false;Object.values(ZK.notes||{}).forEach(n=>{if(n.claims&&n.claims.some(k=>keys.has(k))){n.claims=n.claims.filter(k=>!keys.has(k));touched=true}});
+  if(touched)zkSave();
+}
+// Deleting a folder deletes what is only in it: its subfolders, their PDFs (to the recovery folder) and claims.
+// A reading that also sits in another folder stays and only leaves these.
+async function deleteFolder(id){
+  const gone=new Set([id,...LIB.collections.filter(c=>ANC[c.id]&&ANC[c.id].has(id)).map(c=>c.id)]);
+  const inside=Object.entries(LIB.items).filter(([,it])=>(it.collections||[]).some(x=>gone.has(x)));
+  const doomed=inside.filter(([,it])=>it.collections.every(x=>gone.has(x))).map(([k])=>k),shared=inside.length-doomed.length;
+  const claims=all.filter(c=>!c.del&&doomed.includes(c.src)).length,n=(v,w)=>v+" "+w+(v===1?"":"s");
+  const q="Delete the folder “"+cPath(id)+"”"+(gone.size>1?" and its "+n(gone.size-1,"subfolder"):"")+"?\n\n"
+    +(doomed.length?n(doomed.length,"PDF")+" and "+n(claims,"claim")+" will be deleted. The PDF files go to the recovery folder.":"No PDF is only in this folder.")
+    +(shared?"\n"+n(shared,"PDF")+" also in another folder "+(shared===1?"stays":"stay")+".":"");
+  if(!await nask(q,"Delete","Cancel"))return;
+  if(doomed.length&&!window.pywebview?.api?.delete_library_item)return toast("Delete needs the Claim Viewer app.");
+  for(const k of doomed){
+    const r=await pywebview.api.delete_library_item(k);
+    if(!r?.ok){toast(r?.error||"Could not delete "+k+". The folder stays.",1,6000);return drawLib()}
+    dropClaims(k);adoptLib(r);await window.removeReadingFromViewer(k)}
+  LIB.collections=LIB.collections.filter(c=>!gone.has(c.id));
+  Object.values(LIB.items).forEach(it=>{if(Array.isArray(it.collections))it.collections=it.collections.filter(x=>!gone.has(x))});
+  DATA.sources.forEach(s=>s.col=s.col.filter(x=>!gone.has(x)));
+  if(gone.has(LFOLDER)){LFOLDER=null;try{store.set("cv:libfolder","")}catch(e){};$("col").value=""}
+  saveLib();toast("Folder deleted"+(doomed.length?": "+n(doomed.length,"PDF"):""));
 }
 async function fillFromDoi(id,button){
   const input=button.parentElement.querySelector('input'),doi=input.value.trim();
@@ -3471,6 +3500,16 @@ const rememberImportDates=async ids=>{
   const now=Date.now();unstamped.forEach(id=>{LIB.items[id].addedAt=now});
   await libSave();
 };
+// Same file or same name already in the library: ask once, then merge the answer into the import result.
+const withDuplicates=async r=>{
+  if(!r||!r.duplicates||!r.duplicates.length)return r;
+  const d=r.duplicates,one=d.length===1,other=d.some(x=>!x.identical);
+  const list=d.map(x=>"• "+x.name+(x.identical?" (same file as “"+x.title+"”)":" (same name as “"+x.title+"”, different file)")).join("\n");
+  const yes=await nask((one?"This PDF is":"These "+d.length+" PDFs are")+" already in the Library:\n\n"+list+"\n\nReplace "+(one?"it":"them")+"? Claims and details stay."+(other?" No adds a different file as a second copy.":""),"Yes, replace","No");
+  const a=await pywebview.api.resolve_duplicates(d.map(x=>x.token),yes);
+  if(!a||!a.ok){toast((a&&a.error)||"Could not finish the duplicates",1,6000);return r}
+  for(const id of a.replaced)if(window.forgetReadingBytes)await window.forgetReadingBytes(id);
+  return {...r,duplicates:[],added:(r.added||[]).concat(a.added),replaced:a.replaced,library:a.library}};
 const importInto=async(folder,paths)=>{
   if(!(window.pywebview&&pywebview.api&&pywebview.api.import_pdfs))return libMsg("Adding PDFs needs the app window.");
   libMsg(folder?"Choose PDFs for "+cPath(folder)+"\u2026":"Choose PDFs\u2026");
@@ -3479,7 +3518,8 @@ const importInto=async(folder,paths)=>{
   catch(e){return libMsg(e.message==="tmo"?"The import did not answer. Try again.":"Import failed: "+e.message)}
   finally{stopW();progShow(false)}
   if(!r||r.error)return libMsg("Import failed: "+((r&&r.error)||"no answer"));
-  if(!r.added||!r.added.length)return libMsg(r.failed&&r.failed.length?("Nothing added: "+r.failed[0][0]+" ("+r.failed[0][1]+")."):"No new PDFs.");
+  r=await withDuplicates(r);
+  if(!r.added||!r.added.length)return libMsg(r.replaced&&r.replaced.length?r.replaced.length+" PDF"+(r.replaced.length===1?"":"s")+" replaced.":r.failed&&r.failed.length?("Nothing added: "+r.failed[0][0]+" ("+r.failed[0][1]+")."):"No new PDFs.");
   if(r.library){LIB.collections=r.library.collections||LIB.collections;LIB.items=r.library.items||LIB.items}
   await rememberImportDates(r.added||[]);
   r.added.forEach(i=>{HID.delete(i.toLowerCase());store.set("cv:hide",JSON.stringify([...HID]));if(!DATA.sources.some(x=>x.id===i))DATA.sources.push({id:i,kind:"paper",title:i,claims:[],col:[]})});
@@ -3510,10 +3550,11 @@ const dropPdfs=async(fileList,folder)=>{
   catch(e){return libMsg(e.message==="tmo"?"The import did not answer. Try again.":"Import failed: "+e.message)}
   finally{stopW();progShow(false)}
   if(!r||r.error)return libMsg("Import failed: "+((r&&r.error)||"no answer"));
+  r=await withDuplicates(r);
   if(r.library){LIB.collections=r.library.collections||LIB.collections;LIB.items=r.library.items||LIB.items}
   await rememberImportDates(r.added||[]);
   (r.added||[]).forEach(i=>{HID.delete(i.toLowerCase());store.set("cv:hide",JSON.stringify([...HID]));if(!DATA.sources.some(x=>x.id===i))DATA.sources.push({id:i,kind:"paper",title:i,claims:[],col:[]})});
-  libMsg((r.added||[]).length+" PDF"+((r.added||[]).length===1?"":"s")+" added by drop"
+  libMsg((r.added||[]).length+" PDF"+((r.added||[]).length===1?"":"s")+" added by drop"+(r.replaced&&r.replaced.length?" · "+r.replaced.length+" replaced":"")
     +((r.failed&&r.failed.length)?" \u00b7 "+r.failed.length+" skipped: "+r.failed[0][0]+" ("+r.failed[0][1]+")":""));
   relib();drawLibTable();
 };
@@ -3601,10 +3642,7 @@ $("libtree").addEventListener("click",async e=>{  const tw=e.target.closest(".lc
     $("col").value=LFOLDER||"";
     $("col").dispatchEvent(new Event("change"));return}
   if(e.target.classList.contains("ldel")){
-    if(!await nask("Delete the folder "+cPath(id)+"?\n\nThe readings and their claims stay.","Claim Viewer"))return;
-    LIB.collections=LIB.collections.filter(c=>c.id!==id);
-    Object.values(LIB.items).forEach(it=>{if(Array.isArray(it.collections))it.collections=it.collections.filter(x=>x!==id)});
-    DATA.sources.forEach(s=>s.col=s.col.filter(x=>x!==id));saveLib();
+    await deleteFolder(id);
   }else if(e.target.classList.contains("lpdf")){
     importInto(id);
   }else if(e.target.classList.contains("lsub")){
@@ -5451,6 +5489,10 @@ window.removeReadingFromViewer=async id=>{const k=id.toLowerCase();
  paintReadingTabs(cur===id?'':cur);
  if(cur===id&&window.cvIdle)window.cvIdle();if(window.raStop)window.raStop();relib();
 };
+window.forgetReadingBytes=async id=>{const k=id.toLowerCase();delete files[k];
+ const d=await db;if(d)await new Promise(r=>{const t=d.transaction("p","readwrite");t.objectStore("p").delete(k);t.oncomplete=t.onerror=t.onabort=()=>r()});
+ delete OCR.by[id];OCR.none.delete(id);
+ if(cur===id&&window.cvIdle){window.cvIdle();window.showPdf(id)}};  // the open reader reloads the new file
 $("lr").onclick=()=>s.value&&deleteLibraryReading(s.value);
 async function addPdfs(fl){const d=await db,have=new Set(DATA.sources.map(x=>key(x.id))),add=[],ps=fl.filter(x=>/\.pdf$/i.test(x.name));
  if(!ps.length)return toast("No PDF found there.");
