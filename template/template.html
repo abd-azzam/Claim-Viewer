@@ -970,7 +970,8 @@ const typeOpts=m=>Object.keys(MODELS[m].types).map(t=>`<option value="${t}">${es
 // sources.js is written by launch.py from library.json: it may ADD readings and rename them, but it must never drop the ones build.py embedded (their claims would lose their collection)
 if(window.SOURCES)SOURCES.forEach(s=>{const x=DATA.sources.find(y=>y.id===s.id);if(x){if(s.title)x.title=s.title}else DATA.sources.push({id:s.id,kind:"paper",title:s.title||s.id,claims:[]})});
 try{JSON.parse(localStorage.getItem("cv:src")||"[]").forEach(s=>{if(!DATA.sources.some(x=>x.id.toLowerCase()===s.id.toLowerCase()))DATA.sources.push({id:s.id,kind:"paper",title:s.title||s.id,claims:[]})})}catch(e){}  // PDFs added with the folder or file button
-const HID=new Set((()=>{try{return JSON.parse(localStorage.getItem("cv:hide")||"[]")}catch(e){return[]}})());  // readings taken out with the remove button (lower-case ids); the PDF file itself stays
+const HID=new Set((()=>{try{return JSON.parse(localStorage.getItem("cv:hide")||"[]")}catch(e){return[]}})());
+Object.keys((window.LIBRARY&&window.LIBRARY.items)||{}).forEach(k=>HID.delete(k.toLowerCase()));  // a reading in the library is never hidden  // readings taken out with the remove button (lower-case ids); the PDF file itself stays
 DATA.sources=DATA.sources.filter(s=>!HID.has(s.id.toLowerCase()));
 const $=id=>document.getElementById(id);
 // in-app confirm: a native MessageBox can open behind a full-screen window and never answer
@@ -3508,15 +3509,30 @@ const rememberImportDates=async ids=>{
   await libSave();
 };
 // Same file or same name already in the library: ask once, then merge the answer into the import result.
-const withDuplicates=async r=>{
+const withDuplicates=async(r,folder)=>{
   if(!r||!r.duplicates||!r.duplicates.length)return r;
   const d=r.duplicates,one=d.length===1,other=d.some(x=>!x.identical);
   const list=d.map(x=>"• "+x.name+(x.identical?" (same file as “"+x.title+"”)":" (same name as “"+x.title+"”, different file)")).join("\n");
-  const yes=await nask((one?"This PDF is":"These "+d.length+" PDFs are")+" already in the Library:\n\n"+list+"\n\nReplace "+(one?"it":"them")+"? Claims and details stay."+(other?" No adds a different file as a second copy.":""),"Yes, replace","No");
+  const yes=await nask((one?"This PDF is":"These "+d.length+" PDFs are")+" already in the Library:\n\n"+list+"\n\nReplace "+(one?"it":"them")+"? Claims and details stay."+(other?" No adds a different file as a second copy.":"")+(folder&&cPath(folder)?" Either way "+(one?"it goes":"they go")+" into “"+cPath(folder)+"”.":""),"Yes, replace","No");
   const a=await pywebview.api.resolve_duplicates(d.map(x=>x.token),yes);
   if(!a||!a.ok){toast((a&&a.error)||"Could not finish the duplicates",1,6000);return r}
+  if(a.library){LIB.collections=a.library.collections;LIB.items=a.library.items}
+  if(a.mtime){LIBMT=a.mtime;LIBSEED=true}  // before the next await: a save from the old copy would undo the filing
   for(const id of a.replaced)if(window.forgetReadingBytes)await window.forgetReadingBytes(id);
-  return {...r,duplicates:[],added:(r.added||[]).concat(a.added),replaced:a.replaced,library:a.library}};
+  return {...r,duplicates:[],added:(r.added||[]).concat(a.added),replaced:a.replaced,filed:a.filed,library:a.library,mtime:a.mtime}};
+// Adopt the library as it is on disk now, then say what happened to every file.
+const finishImport=async(folder,r)=>{
+  if(r.library){LIB.collections=r.library.collections||LIB.collections;LIB.items=r.library.items||LIB.items}
+  if(r.mtime){LIBMT=r.mtime;LIBSEED=true}
+  await rememberImportDates(r.added||[]);
+  (r.added||[]).concat(r.filed||[]).forEach(i=>{HID.delete(i.toLowerCase());if(!DATA.sources.some(x=>x.id===i))DATA.sources.push({id:i,kind:"paper",title:i,claims:[],col:[]})});
+  store.set("cv:hide",JSON.stringify([...HID]));relib();drawLibTable();
+  const n=(v,w)=>v+" "+w+(v===1?"":"s"),parts=[];
+  if(r.added&&r.added.length)parts.push(n(r.added.length,"PDF")+" added"+(folder?" to "+cPath(folder):""));
+  if(r.filed&&r.filed.length)parts.push(n(r.filed.length,"PDF")+" already in the Library, now also in "+cPath(folder));
+  if(r.replaced&&r.replaced.length)parts.push(n(r.replaced.length,"file")+" replaced");
+  if(r.failed&&r.failed.length){const s="Skipped: "+r.failed.map(f=>f[0]+" ("+f[1]+")").join("; ");parts.push(s);toast(s,1,12000)}
+  libMsg(parts.length?parts.join(". ")+".":"No new PDFs.")};
 // Sets of PDFs import one after another, so the next one can be picked or dropped while one is running.
 let importChain=Promise.resolve(),importSets=0;
 const queueImport=job=>{importSets++;if(importSets>1)libMsg("Added to the queue.");
@@ -3535,16 +3551,9 @@ const runImport=async(folder,paths)=>{
   catch(e){return libMsg(e.message==="tmo"?"The import did not answer. Try again.":"Import failed: "+e.message)}
   finally{stopW();progShow(false)}
   if(!r||r.error)return libMsg("Import failed: "+((r&&r.error)||"no answer"));
-  r=await withDuplicates(r);
-  if(!r.added||!r.added.length)return libMsg(r.replaced&&r.replaced.length?r.replaced.length+" PDF"+(r.replaced.length===1?"":"s")+" replaced.":r.failed&&r.failed.length?("Nothing added: "+r.failed[0][0]+" ("+r.failed[0][1]+")."):"No new PDFs.");
-  if(r.library){LIB.collections=r.library.collections||LIB.collections;LIB.items=r.library.items||LIB.items}
-  await rememberImportDates(r.added||[]);
-  r.added.forEach(i=>{HID.delete(i.toLowerCase());store.set("cv:hide",JSON.stringify([...HID]));if(!DATA.sources.some(x=>x.id===i))DATA.sources.push({id:i,kind:"paper",title:i,claims:[],col:[]})});
-  libMsg(r.added.length+" PDF"+(r.added.length===1?"":"s")+" added"+(folder?" to "+cPath(folder):"")+"."
-    +((r.failed&&r.failed.length)?" "+r.failed.length+" skipped: "+r.failed[0][0]+" ("+r.failed[0][1]+").":""));
-  relib();drawLibTable();
-  const first=r.added[0];
-  if(importSets<=1&&[...$("pdfsel").options].some(o=>o.value===first)){$("pdfsel").value=first;showPdf(first)}  // not while more sets wait: the reader stays where you are
+  r=await withDuplicates(r,folder);await finishImport(folder,r);
+  const first=(r.added||[])[0];
+  if(first&&importSets<=1&&[...$("pdfsel").options].some(o=>o.value===first)){$("pdfsel").value=first;showPdf(first)}  // not while more sets wait: the reader stays where you are
 };
 // the folder panel's own status line is the message sink; in the table view it is hidden, so say it
 const libMsg=t=>{const m=$("libmsg");if(m){m.textContent=t;if(t&&/failed|needs/.test(t))toast(t,1,6000)}else toast(t,1,4000)};
@@ -3568,13 +3577,7 @@ const dropPdfs=async(fileList,folder)=>{
   catch(e){return libMsg(e.message==="tmo"?"The import did not answer. Try again.":"Import failed: "+e.message)}
   finally{stopW();progShow(false)}
   if(!r||r.error)return libMsg("Import failed: "+((r&&r.error)||"no answer"));
-  r=await withDuplicates(r);
-  if(r.library){LIB.collections=r.library.collections||LIB.collections;LIB.items=r.library.items||LIB.items}
-  await rememberImportDates(r.added||[]);
-  (r.added||[]).forEach(i=>{HID.delete(i.toLowerCase());store.set("cv:hide",JSON.stringify([...HID]));if(!DATA.sources.some(x=>x.id===i))DATA.sources.push({id:i,kind:"paper",title:i,claims:[],col:[]})});
-  libMsg((r.added||[]).length+" PDF"+((r.added||[]).length===1?"":"s")+" added by drop"+(r.replaced&&r.replaced.length?" · "+r.replaced.length+" replaced":"")
-    +((r.failed&&r.failed.length)?" \u00b7 "+r.failed.length+" skipped: "+r.failed[0][0]+" ("+r.failed[0][1]+")":""));
-  relib();drawLibTable();
+  r=await withDuplicates(r,folder);await finishImport(folder,r);
   })};
 // Internal drags change the folder assignment while keeping the existing PDF path.
 (()=>{

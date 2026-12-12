@@ -199,6 +199,7 @@ RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"
 _IMPORT = {"total": 0, "done": 0, "file": "", "finished": True}
 _PENDING = {}  # token -> a duplicate PDF waiting for the user's Replace / No
 _IMPORT_LOCK = threading.Lock()  # one import writes the library at a time; further sets wait their turn
+_LIB_LOCK = threading.RLock()  # held only for one read-change-write of library.json, never across a whole import
 
 
 def _stage_duplicate(stage, src, rid, name, identical, collection, lib):
@@ -210,6 +211,20 @@ def _stage_duplicate(stage, src, rid, name, identical, collection, lib):
     item = lib["items"][rid]
     title = (item.get("meta") or {}).get("title") or item.get("title") or rid
     return {"token": token, "id": rid, "name": name, "identical": identical, "title": title}
+
+
+def _file_reading(ident, item=None, folder=""):
+    """Write one reading into library.json now, from a fresh read: an import that is cut short loses nothing,
+    and it never overwrites what the page saved meanwhile."""
+    with _LIB_LOCK:
+        lib = read_lib()
+        if item is not None:
+            lib["items"][ident] = item
+        it = lib["items"].get(ident)
+        if it is not None and folder and folder not in it["collections"]:
+            it["collections"] = it["collections"] + [folder]
+        write_lib(lib, restored=[ident] if item is not None else ())
+        write_sources(lib)
 
 
 def _drop_ocr(rid):  # a replaced file with other content must not keep the old scan's text
@@ -628,6 +643,10 @@ class Api:
         return {"ok": True, "mtime": _lib_mtime()}
 
     def delete_library_item(self, ident):
+        with _LIB_LOCK:
+            return self._delete_library_item(ident)
+
+    def _delete_library_item(self, ident):
         backup = None
         try:
             library = read_lib()
@@ -648,6 +667,10 @@ class Api:
         return library_tools.lookup_doi(doi)
 
     def save_library(self, text, base_mtime=0):
+        with _LIB_LOCK:
+            return self._save_library(text, base_mtime)
+
+    def _save_library(self, text, base_mtime=0):
         try:
             lib = json.loads(text)
             if not isinstance(lib, dict) or not isinstance(lib.get("collections"), list) or not isinstance(lib.get("items"), dict):
@@ -660,6 +683,11 @@ class Api:
                     return {"ok": False, "error": "stale", "mtime": cur}
             except OSError:
                 pass
+            disk = read_lib()
+            gone = set(disk.get("_deleted", [])) | set(lib.get("_deleted", []))
+            for k, v in disk["items"].items():
+                if k not in gone:  # a page copy older than an import must not drop the new reading
+                    lib["items"].setdefault(k, v)
             for k, v in lib["items"].items():
                 if not isinstance(k, str) or not isinstance(v, dict):
                     return {"ok": False, "error": "item %r is not an object" % (k,)}
@@ -810,6 +838,7 @@ class Api:
                                    "tags": [], "addedAt": int(time.time() * 1000)}
                 taken.add(i.lower())
                 by_size.setdefault(size, []).append((dst, i))  # the same PDF twice in one batch
+                _file_reading(i, lib["items"][i])  # recorded now: the web lookups below can take minutes
                 added.append(i)
             except Exception as e:  # one unreadable file must not strand the rest of the batch
                 failed.append([name, str(e)])
@@ -831,11 +860,18 @@ class Api:
                     filled += 1
             except Exception:
                 pass
-        if added:
-            write_lib(lib, restored=added)
-            write_sources(lib)
+        with _LIB_LOCK:
+            fresh = read_lib()  # the page may have filed or edited readings while the web lookups ran
+            for i in added:
+                meta = lib["items"].get(i, {}).get("meta")
+                if meta and i in fresh["items"]:
+                    fresh["items"][i]["meta"] = {**meta, **(fresh["items"][i].get("meta") or {})}
+            if added:
+                write_lib(fresh)
+                write_sources(fresh)
         _IMPORT.update(done=len(picked), file="", finished=True)
-        return {"added": added, "failed": failed, "duplicates": duplicates, "library": lib, "filled": filled}  # the page adopts this: its in-memory LIB is stale after a write
+        return {"added": added, "failed": failed, "duplicates": duplicates, "library": fresh, "filled": filled,
+                "mtime": _lib_mtime()}  # the page adopts this: its in-memory LIB is stale after a write
 
     def resolve_duplicates(self, tokens, replace=False):
         with _IMPORT_LOCK:
@@ -847,7 +883,13 @@ class Api:
         try:
             picked = [_PENDING.pop(t) for t in (tokens or []) if t in _PENDING]
             lib = read_lib()
-            replaced, added = [], []
+            replaced, added, filed = [], [], []
+
+            def file_into(it):  # an existing reading also goes into the folder it was uploaded to
+                have = lib["items"].get(it["id"], {}).get("collections", [])
+                if it["folder"] and it["folder"] not in have:
+                    filed.append(it["id"])
+                _file_reading(it["id"], folder=it["folder"])
             for it in picked:
                 if replace and it["id"] in lib["items"]:
                     old = pathlib.Path(PDF_DIR, it["id"] + ".pdf")
@@ -865,6 +907,7 @@ class Api:
                     if not it["identical"]:
                         _drop_ocr(it["id"])
                     replaced.append(it["id"])
+                    file_into(it)
                 elif not replace and not it["identical"]:
                     taken = {k.lower() for k in lib["items"]} | {f[:-4].lower() for f in os.listdir(PDF_DIR) if f.lower().endswith(".pdf")}
                     base = safe_id(it["name"])
@@ -874,13 +917,14 @@ class Api:
                     shutil.move(it["path"], os.path.join(PDF_DIR, i + ".pdf"))
                     lib["items"][i] = {"title": i, "collections": [it["folder"]] if it["folder"] else [],
                                        "tags": [], "addedAt": int(time.time() * 1000)}
+                    _file_reading(i, lib["items"][i])
                     added.append(i)
                 else:
                     os.remove(it["path"])
-            if added:
-                write_lib(lib, restored=added)
-                write_sources(lib)
-            return {"ok": True, "replaced": replaced, "added": added, "library": lib}
+                    if it["id"] in lib["items"]:
+                        file_into(it)
+            return {"ok": True, "replaced": replaced, "added": added, "filed": filed, "library": read_lib(),
+                    "mtime": _lib_mtime()}
         except Exception as e:
             return {"ok": False, "error": str(e)[:300]}
 
