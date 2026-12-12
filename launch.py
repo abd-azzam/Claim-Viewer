@@ -197,6 +197,30 @@ def write_sources(lib):
 RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
 # Progress of a running import, read by the page while import_pdfs is still working.
 _IMPORT = {"total": 0, "done": 0, "file": "", "finished": True}
+_PENDING = {}  # token -> a duplicate PDF waiting for the user's Replace / No
+
+
+def _stage_duplicate(stage, src, rid, name, identical, collection, lib):
+    os.makedirs(stage, exist_ok=True)
+    token = "%d-%d" % (time.time_ns(), len(_PENDING))
+    path = os.path.join(stage, token + ".pdf")
+    shutil.copy2(src, path)  # a dropped file's temporary copy is gone once the import returns
+    _PENDING[token] = {"path": path, "id": rid, "name": name, "identical": identical, "folder": collection}
+    item = lib["items"][rid]
+    title = (item.get("meta") or {}).get("title") or item.get("title") or rid
+    return {"token": token, "id": rid, "name": name, "identical": identical, "title": title}
+
+
+def _drop_ocr(rid):  # a replaced file with other content must not keep the old scan's text
+    path = os.path.join(ROOT, "ocr.json")
+    with _lock_for(path + ".__ocr_rmw"):
+        try:
+            with open(path, encoding="utf-8") as fh:
+                allm = json.load(fh)
+        except (OSError, ValueError):
+            return
+        if allm.pop(str(rid), None) is not None:
+            _atomic(path, json.dumps(allm, ensure_ascii=False))
 # --- your work, on disk -------------------------------------------------------------------------
 # The page keeps its state (claims, notes, highlights, chat) in localStorage, which holds about
 # 5 MB per origin. Past that a write silently did not happen. The page now mirrors every key here,
@@ -695,7 +719,11 @@ class Api:
             return {"added": [], "library": read_lib()}
         os.makedirs(PDF_DIR, exist_ok=True)
         lib = read_lib()
-        added, failed = [], []
+        added, failed, duplicates = [], [], []
+        had = {k.lower(): k for k in lib["items"]}  # what the library held before this pick
+        stage = os.path.join(ROOT, "data", "pending-replace")
+        shutil.rmtree(stage, ignore_errors=True)
+        _PENDING.clear()
         taken = {k.lower() for k in lib["items"]}
         try:  # NTFS is case-insensitive: "Smith.pdf" and "smith.pdf" are the same file on disk
             taken |= {os.path.splitext(f)[0].lower() for f in os.listdir(PDF_DIR)}
@@ -750,10 +778,14 @@ class Api:
                 same = by_size.get(size, [])
                 d = digest(src) if same else None
                 dup = next((r for p, r in same if d is not None and digest(p, quiet=True) == d), None) if same else None
-                if dup:
-                    failed.append([name, "already in the library as " + dup])
-                    continue
                 base = safe_id(src)
+                if dup and dup.lower() not in had:  # the same file twice in this pick
+                    failed.append([name, "picked twice"])
+                    continue
+                rid = dup or had.get(base.lower())
+                if rid:  # already in the library: the page asks before anything changes
+                    duplicates.append(_stage_duplicate(stage, src, rid, name, bool(dup), collection, lib))
+                    continue
                 i, n = base, 2
                 while i.lower() in taken:  # same file name twice: keep both
                     i = "%s (%d)" % (base, n)
@@ -790,7 +822,50 @@ class Api:
             write_lib(lib, restored=added)
             write_sources(lib)
         _IMPORT.update(done=len(picked), file="", finished=True)
-        return {"added": added, "failed": failed, "library": lib, "filled": filled}  # the page adopts this: its in-memory LIB is stale after a write
+        return {"added": added, "failed": failed, "duplicates": duplicates, "library": lib, "filled": filled}  # the page adopts this: its in-memory LIB is stale after a write
+
+    def resolve_duplicates(self, tokens, replace=False):
+        """Replace: the new file takes the reading's place; the old files go to the recovery folder and claims and
+        details stay. No: an identical file is dropped; a different file with the same name is added as a copy."""
+        try:
+            picked = [_PENDING.pop(t) for t in (tokens or []) if t in _PENDING]
+            lib = read_lib()
+            replaced, added = [], []
+            for it in picked:
+                if replace and it["id"] in lib["items"]:
+                    old = pathlib.Path(PDF_DIR, it["id"] + ".pdf")
+                    backup = pathlib.Path(ROOT, "data", "replaced-readings", str(time.time_ns()))
+                    backup.mkdir(parents=True)
+                    moved = [(p, backup / p.name) for p in (old, old.with_name(it["id"] + ".original.pdf")) if p.is_file()]
+                    for src, dst in moved:
+                        shutil.move(str(src), str(dst))
+                    try:
+                        shutil.move(it["path"], str(old))
+                    except OSError:
+                        for src, dst in moved:
+                            shutil.move(str(dst), str(src))
+                        raise
+                    if not it["identical"]:
+                        _drop_ocr(it["id"])
+                    replaced.append(it["id"])
+                elif not replace and not it["identical"]:
+                    taken = {k.lower() for k in lib["items"]} | {f[:-4].lower() for f in os.listdir(PDF_DIR) if f.lower().endswith(".pdf")}
+                    base = safe_id(it["name"])
+                    i, n = base, 2
+                    while i.lower() in taken:
+                        i, n = "%s (%d)" % (base, n), n + 1
+                    shutil.move(it["path"], os.path.join(PDF_DIR, i + ".pdf"))
+                    lib["items"][i] = {"title": i, "collections": [it["folder"]] if it["folder"] else [],
+                                       "tags": [], "addedAt": int(time.time() * 1000)}
+                    added.append(i)
+                else:
+                    os.remove(it["path"])
+            if added:
+                write_lib(lib, restored=added)
+                write_sources(lib)
+            return {"ok": True, "replaced": replaced, "added": added, "library": lib}
+        except Exception as e:
+            return {"ok": False, "error": str(e)[:300]}
 
     def import_progress(self):
         """The page polls this while import_pdfs runs, so a long import shows which file it is on."""

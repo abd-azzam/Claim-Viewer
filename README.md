@@ -22,6 +22,8 @@ Zotero keeps your PDFs and highlights, but it does not draw a graph of how the c
 - A column you add in Layers is a full field in the claim Edit form, with chips, suggestions and Add “…”, and the form lists the fields in the Layers order. Values typed there get their own box in Layers.
 - Layers draws no lines to or from “(no pathway)”; its box sits apart at the bottom of the column.
 - More tools is one panel with short rows (Columns, Show, Link by, Lists, View), and Edit lists shows added columns in the Layers order with Save always in reach. Long hints were cut.
+- Deleting a Library folder now deletes its subfolders, the PDFs only in them, and their claims, after it asks. The PDF files go to the recovery folder; a PDF that is also in another folder stays.
+- Adding a PDF that is already in the Library (same file, or same file name) asks whether to replace it. Yes keeps claims and details; No skips the same file, or adds a different one as a second copy.
 - The tutorial has 22 steps in English and Indonesian and covers every workspace, including printed page numbers, sub-roles, the Roles graph, the Citations tab and the Word citation pane.
 
 ## Changes in 2.6.5
