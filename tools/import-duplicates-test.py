@@ -51,3 +51,47 @@ threads = [threading.Thread(target=api.import_pdfs, args=('', [str(f)])) for f i
 items = json.loads((tmp / 'library.json').read_text())['items']
 assert 'one' in items and 'two' in items, items.keys()
 print('import-duplicates-test ok')
+
+# ---- uploading into a folder must put the reading there, and nothing may be lost or silently dropped
+def lib():
+    return json.loads((tmp / 'library.json').read_text())
+(tmp / 'library.json').write_text(json.dumps({'items': {'a': {'title': 'A', 'collections': []}, 'b': {'title': 'B', 'collections': []}},
+                                              'collections': [{'id': 'viet', 'name': 'Vietnam'}]}))
+for n, body in (('a', b'%PDF AAAA'), ('b', b'%PDF BBBBBBB')):
+    (tmp / 'pdf' / (n + '.pdf')).write_bytes(body)
+    (pick / (n + '.pdf')).write_bytes(body)
+r = api.import_pdfs('viet', [str(pick / 'a.pdf')])
+a = api.resolve_duplicates([d['token'] for d in r['duplicates']], True)           # Yes, replace
+assert a['filed'] == ['a'] and lib()['items']['a']['collections'] == ['viet'], a
+r = api.import_pdfs('viet', [str(pick / 'b.pdf')])
+a = api.resolve_duplicates([d['token'] for d in r['duplicates']], False)          # No
+assert a['filed'] == ['b'] and lib()['items']['b']['collections'] == ['viet'], a
+
+# the app closes during the web lookups: the copied PDF is already recorded
+class Closed(BaseException): pass
+def close(self, q): raise Closed()
+launch.Api.lookup_meta = close
+(pick / 'late.pdf').write_bytes(b'%PDF late one')
+try:
+    api.import_pdfs('viet', [str(pick / 'late.pdf')])
+except Closed:
+    pass
+assert lib()['items']['late']['collections'] == ['viet'] and (tmp / 'pdf' / 'late.pdf').exists()
+
+# the page files another reading while the lookups run: that change survives the import
+def files_meanwhile(self, q):
+    now = lib(); now['items']['a']['collections'] = ['viet', 'other']; (tmp / 'library.json').write_text(json.dumps(now))
+    return {'ok': True, 'author': 'Found Author'}
+launch.Api.lookup_meta = files_meanwhile
+(pick / 'Slow Paper 2020.pdf').write_bytes(b'%PDF slow paper')
+api.import_pdfs('', [str(pick / 'Slow Paper 2020.pdf')])
+assert lib()['items']['a']['collections'] == ['viet', 'other'], lib()['items']['a']
+assert lib()['items']['Slow Paper 2020']['meta']['author'] == 'Found Author'
+
+# a page copy older than an import cannot drop the new reading, and cannot bring back a deleted one
+old = lib(); del old['items']['late']
+assert api.save_library(json.dumps(old))['ok'] and 'late' in lib()['items']
+now = lib(); del now['items']['late']; now['_deleted'] = ['late']; (tmp / 'library.json').write_text(json.dumps(now))
+assert api.save_library(json.dumps(old | {'items': {**old['items'], 'late': {'title': 'late', 'collections': []}}}))['ok']
+assert 'late' not in lib()['items']
+print('filing, interrupted import, concurrent edit and stale save: ok')

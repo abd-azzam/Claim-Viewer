@@ -26,6 +26,8 @@ Zotero keeps your PDFs and highlights, but it does not draw a graph of how the c
 - Adding a PDF that is already in the Library (same file, or same file name) asks whether to replace it. Yes keeps claims and details; No skips the same file, or adds a different one as a second copy.
 - The Library stays usable while a folder is deleted: the views rebuild once at the end, and a message counts the PDFs.
 - You can add another set of PDFs while one is importing. The file picker opens at once, and the sets import one after another.
+- Fixed: a PDF you upload that is already in the Library now goes into the folder you uploaded it to, with Yes or No.
+- Fixed: each PDF is recorded as soon as it is copied, a save from an older screen cannot drop or unfile a reading, and a reading in the Library is never hidden. The import message names every skipped file.
 - The tutorial has 22 steps in English and Indonesian and covers every workspace, including printed page numbers, sub-roles, the Roles graph, the Citations tab and the Word citation pane.
 
 ## Changes in 2.6.5
