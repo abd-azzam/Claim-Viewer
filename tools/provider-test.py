@@ -91,7 +91,7 @@ class ProviderTests(unittest.TestCase):
         body = json.loads(request.data)
         self.assertEqual(request.full_url, 'https://provider.example/v1/chat/completions')
         self.assertEqual(body['messages'], messages)
-        self.assertFalse(body['stream'])
+        self.assertTrue(body['stream'])  # streamed even here: a silent line gets dropped while the model thinks
         self.assertEqual(body['model'], 'fixture-model')
         self.assertEqual(request.get_header('Authorization'), 'Bearer fixture-secret-key')
         self.assertEqual(reply['text'], 'Chat answer')

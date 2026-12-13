@@ -4727,7 +4727,7 @@ const aiCooldowns=new Map();
 const aiBookJobs=new Map();
 const aiRateLimited=reply=>!reply?.ok&&/\b429\b|too many requests?|rate[ _-]?limit/i.test(reply?.error||"")&&
   !/insufficient[ _-]quota|billing|credits? exhausted|daily limit/i.test(reply?.error||"");
-const aiTimedOut=reply=>!reply?.ok&&/\b(?:timed?\s*out|timeout|504)\b/i.test(reply?.error||"");
+const aiTimedOut=reply=>!reply?.ok&&/\b(?:timed?\s*out|timeout|504|10054|forcibly closed|closed the connection|connection reset|aborted)\b/i.test(reply?.error||"");  // a dropped part is split smaller
 const aiSend=async (text,flow=null)=>{text=String(text||"").trim();if(!text)return;
   if(!(window.pywebview&&pywebview.api&&pywebview.api.ai_chat)){aiLine("err","The chat needs the app window.");return}
   const id0=aiId();if(!id0){aiLine("err","Pick a reading in the PDF tab first, or click a reading on the left.");return}

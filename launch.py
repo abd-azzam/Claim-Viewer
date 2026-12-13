@@ -28,7 +28,7 @@ import urllib.request
 import webview
 if not getattr(sys, 'frozen', False):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from cv_providers import Providers
+from cv_providers import Providers, dropped, with_retry
 import word_citations
 import word_service
 import settings_service
@@ -1087,7 +1087,11 @@ class Api:
                     msg = str(e)
                 return {"ok": False, "error": "%s (HTTP %s)" % (msg[:300], e.code)}
             except Exception as e:
-                return {"ok": False, "error": str(e)[:300]}
+                if dropped(e) and _attempt == 1:  # the connection closed before an answer: ask once more
+                    time.sleep(2)
+                    continue
+                return {"ok": False, "error": "The provider closed the connection. Try again, or choose a lower thinking level."
+                        if dropped(e) else str(e)[:300]}
             try:
                 _m = j["choices"][0]["message"]
                 txt = _m.get("content") or ""
@@ -1153,7 +1157,9 @@ class Api:
 
         def run():
             fin = ""
-            try:
+
+            def once():
+                nonlocal fin
                 req = urllib.request.Request(
                     url, data=body,
                     headers={"Content-Type": "application/json", "Accept": "text/event-stream",
@@ -1181,6 +1187,9 @@ class Api:
                                 st["r"] += rc
                             if d.get("content"):
                                 st["c"] += d["content"]
+
+            try:
+                with_retry(once, received=lambda: bool(st["c"] or st["r"]), stopped=lambda: bool(st.get("stop")))
             except urllib.error.HTTPError as e:
                 try:
                     msg = json.loads(e.read().decode("utf-8")).get("error", {}).get("message") or str(e)
