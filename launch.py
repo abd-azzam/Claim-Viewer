@@ -34,6 +34,7 @@ import word_service
 import settings_service
 import update_service
 import library_tools
+import ai_levels
 import startup_assets
 
 ROOT = os.path.dirname(sys.executable if getattr(sys, "frozen", False) else os.path.abspath(__file__))
@@ -1024,6 +1025,25 @@ class Api:
         except Exception as e:
             return {"ok": False, "models": [], "error": str(e)[:200]}
 
+    def ai_levels(self, model=""):
+        """The thinking levels this model accepts, and the one chosen for it."""
+        base, name = self._model_target(model)
+        return {"ok": True, "levels": ["default"] + ai_levels.levels_for(base, name), "level": ai_levels.get(ROOT, model)}
+
+    def ai_set_level(self, model="", level="default"):
+        if level != "default" and level not in ai_levels.ALL + ["none", "minimal"]:
+            return {"ok": False, "error": "unknown thinking level"}
+        ai_levels.put(ROOT, model, level)
+        return {"ok": True, "level": level}
+
+    def _model_target(self, model):
+        if model.startswith("profile:"):
+            ident, _, chosen = model[8:].partition(":")
+            profile = _providers().read().get(ident) or {}
+            return profile.get("base") or "", urllib.parse.unquote(chosen) if chosen else profile.get("model") or ""
+        c = _ai_cfg()
+        return c.get("base") or "https://api.deepseek.com", model or c.get("model") or _AI_DEFAULT_MODEL
+
     def ai_chat(self, messages_json, model=""):  # The page cannot POST from file://.
         if model.startswith('profile:'):
             try:
@@ -1045,8 +1065,9 @@ class Api:
         want = (model or "").strip() or (c.get("model") or _AI_DEFAULT_MODEL)
         if not re.match(r"^[A-Za-z0-9._:\-]{1,64}$", want):  # only a plain id reaches the request body
             want = c.get("model") or _AI_DEFAULT_MODEL
-        body = json.dumps({"model": want, "messages": msgs[-14:],
-                           "temperature": 0.3, "max_tokens": _AI_MAX_TOKENS, "stream": False}).encode("utf-8")
+        body = json.dumps(ai_levels.apply({"model": want, "messages": msgs[-14:], "temperature": 0.3,
+                                           "max_tokens": _AI_MAX_TOKENS, "stream": False}, "chat", base,
+                                          ai_levels.get(ROOT, want))).encode("utf-8")
         req = urllib.request.Request(
             url, data=body,
             headers={"Content-Type": "application/json", "Authorization": "Bearer " + key})
@@ -1125,8 +1146,9 @@ class Api:
         want = (model or "").strip() or (c.get("model") or _AI_DEFAULT_MODEL)
         if not re.match(r"^[A-Za-z0-9._:\-]{1,64}$", want):
             want = c.get("model") or _AI_DEFAULT_MODEL
-        body = json.dumps({"model": want, "messages": msgs[-14:], "temperature": 0.3,
-                           "max_tokens": _AI_MAX_TOKENS, "stream": True}).encode("utf-8")
+        body = json.dumps(ai_levels.apply({"model": want, "messages": msgs[-14:], "temperature": 0.3,
+                                           "max_tokens": _AI_MAX_TOKENS, "stream": True}, "chat", base,
+                                          ai_levels.get(ROOT, want))).encode("utf-8")
         tok, st = _register_stream(want)
 
         def run():

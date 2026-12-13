@@ -1,4 +1,5 @@
 """Claim Viewer model connections; keys use the app's Windows DPAPI helper."""
+import ai_levels
 import json
 import uuid
 import urllib.request
@@ -136,6 +137,8 @@ class Providers:
         return self.chat(ident, messages, state)
 
     def chat(self, ident, messages, state=None):
+        path = getattr(self, 'path', None)
+        level = ai_levels.get(path.parent, 'profile:' + ident) if path else 'default'  # the thinking level chosen for this model
         ident, _, selected = ident.partition(':')
         p = self.read().get(ident)
         if not p:
@@ -167,6 +170,7 @@ class Providers:
             headers.update({'User-Agent': 'ClaimViewer', 'x-opencode-session': 'ses_' + conversation.hex})
         if state is not None:
             body['stream'] = True
+        ai_levels.apply(body, protocol, base, level)
         req = urllib.request.Request(url, data=json.dumps(body).encode(), headers=headers)
         try:
             response = urllib.request.urlopen(req, timeout=180)
