@@ -9,4 +9,6 @@ const wantsCritique=t=>/synthesize and critique|assess design and inference|inte
 for(const a of ['map','first','next','full','question'])assert.ok(!wantsCritique(ask(a)),a+' must not ask for a critique');
 assert.match(ask('synthesis'),/synthesize and critique/i);  // the step the user presses
 assert.match(ask('full'),/Add no critique section/);
+for(const a of ['map','first','next','synthesis','full','question'])assert.match(ask(a),/do not start sentences with tags/);  // no label-per-sentence answers
+assert.doesNotMatch(html,/Label author claims/);
 console.log('ai-prompt-critique-test ok');
