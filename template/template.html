@@ -520,6 +520,14 @@ body.rtai section{overflow:hidden;min-height:0}
 .aianswer> :first-child{margin-top:0}
 .aianswer> :last-child{margin-bottom:0}
 .aianswer p,.aianswer ul,.aianswer ol,.aianswer blockquote,.aianswer pre,.aianswer .aitable{margin:0 0 .85em}
+.aianswer .aiflow{margin:0 0 .85em;padding:4px 10px;border:1px solid var(--line);border-radius:8px}
+.aiedge{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;padding:8px 0}
+.aiedge+.aiedge{border-top:1px dashed var(--line)}
+.ainode{max-width:40%;padding:5px 10px;border:1.5px solid var(--acc);border-radius:6px;text-align:center}
+.ainode.round{border-radius:999px;padding:9px 16px}
+.ailink{display:flex;flex-direction:column;align-items:center;max-width:9em;line-height:1.25;text-align:center;color:var(--mute)}
+.ailink b{font-size:1.3em;color:var(--ink)}
+.ailink small{font-size:.82em}
 .aianswer h2,.aianswer h3,.aianswer h4,.aianswer h5,.aianswer h6{margin:1.3em 0 .45em;font-size:1.05em;line-height:1.35}
 .aianswer h2{font-size:1.25em}
 .aianswer h3{font-size:1.12em}
@@ -4421,6 +4429,21 @@ const aiCite=(box,txt,D)=>{
     }
     el.append(ref);
   };
+  const diagram=(parent,edges)=>{
+    const make=(tag,cls,text="")=>{const e=document.createElement(tag);e.className=cls;e.textContent=text;return e};
+    const figure=make("figure","aiflow");
+    for(const edge of edges){
+      const row=make("div","aiedge"),link=make("span","ailink"),arrow=make("b","",edge.arrow);
+      arrow.setAttribute("role","img");
+      arrow.setAttribute("aria-label",edge.arrow==="\u2194"?"shapes and is shaped by":edge.arrow==="\u2014"?"is linked to":"leads to");
+      link.append(arrow);if(edge.label)link.append(make("small","",edge.label));
+      const box=n=>make("span","ainode"+(n.round?" round":""),n.name);
+      row.append(box(edge.from),link,box(edge.to));
+      citePages(link,new Map(edge.marks.map(([n,q])=>[page(n),q]).filter(([pg])=>pg)));
+      figure.append(row);
+    }
+    parent.append(figure);
+  };
   if(!txt){return}
   // Construct DOM nodes directly so text supplied by the model cannot inject markup.
   const inline=(el,text)=>{
@@ -4488,8 +4511,12 @@ const aiCite=(box,txt,D)=>{
         const code=[];
         while(i<lines.length&&!new RegExp("^ {0,3}"+open[1][0]+"{"+open[1].length+",}\\s*$").test(lines[i]))code.push(lines[i++]);
         if(i<lines.length)i++;
-        const pre=document.createElement("pre"),text=document.createElement("code");
-        text.textContent=code.join("\n");pre.append(text);parent.append(pre);
+        const edges=/^ {0,3}[`~]{3,}\s*diagram\b/i.test(line)?code.filter(s=>s.trim()).map(aiEdge):[];
+        if(edges.length&&edges.every(Boolean))diagram(parent,edges);
+        else{
+          const pre=document.createElement("pre"),text=document.createElement("code");
+          text.textContent=code.join("\n");pre.append(text);parent.append(pre);
+        }
       }else if(title)block(title[1]?"h"+Math.max(2,title[1].length):"h3",title[2]||title[3]);
       else if(mapHeading(line))block("h3",line.trim());
       else if(rule(line))parent.append(document.createElement("hr"));
@@ -4535,7 +4562,7 @@ const aiCite=(box,txt,D)=>{
 };
 // Match complete excerpts on the claimed PDF page before displaying them as evidence.
 const aiTrace=async(text,D,complete=false,model=aiModelPick(),maxRepairChars=160000,stopped=()=>false)=>{
-  const src=String(aiQuoteSpacing(text,D)||"");
+  const src=aiDiagrams(String(aiQuoteSpacing(text,D)||""),D.pages||[]);
   if(!src.trim())return src;
   const LIST=/^\s*(?:[-+*\u2022]|\d+[.)])\s+/;
   const heading=t=>/^\s*(?:#{1,6}\s+[^\n]+|\*\*[^\n]+\*\*)\s*$/.test(t);
@@ -4560,6 +4587,13 @@ const aiTrace=async(text,D,complete=false,model=aiModelPick(),maxRepairChars=160
     const L=lines[i];
     const blank=!L.t.trim();
     if(blank){flush();continue}
+    const fence=L.t.match(/^ {0,3}(`{3,}|~{3,})/);
+    if(fence){
+      flush();let j=i+1;
+      while(j<lines.length-1&&!lines[j].t.trim().startsWith(fence[1]))j++;
+      j=Math.min(j,lines.length-1);
+      pts.push({a:L.a,b:lines[j].b,text:src.slice(L.a,lines[j].b),fence:true});i=j;continue;
+    }
     if(L.t.includes("|")&&aiTableRule(lines[i+1]?.t||"")){
       flush();
       const divider=lines[++i];
@@ -4580,7 +4614,7 @@ const aiTrace=async(text,D,complete=false,model=aiModelPick(),maxRepairChars=160
   flush();
 
   const clean=p=>p.text.replace(marker,(m,page,quote)=>valid(page,quote)?m:"").trimEnd();
-  const miss=pts.filter(p=>!p.heading&&!p.tableHeader&&!p.interpretation&&![...p.text.matchAll(marker)].some(m=>valid(m[1],m[2])));
+  const miss=pts.filter(p=>!p.heading&&!p.tableHeader&&!p.fence&&!p.interpretation&&![...p.text.matchAll(marker)].some(m=>valid(m[1],m[2])));
   const askFor=g=>"For each point, give exact PDF excerpts that support the full statement, including its numbers, qualifications and attribution. Give one numbered line per point. Use NONE if the supplied text does not directly support it. Do not guess. Format: N. [p.K: \"exact excerpt\"] or N. NONE\n"
     +g.map((p,n)=>(n+1)+". "+clean(p).replace(/\s+/g," ")).join("\n");
   const repaired=new Map();
@@ -4611,7 +4645,7 @@ const aiTrace=async(text,D,complete=false,model=aiModelPick(),maxRepairChars=160
   for(const p of pts.reverse()){
     const evidence=repaired.get(p);
     const level=p.heading?(p.text.trim().match(/^#+/)?.[0].length||3):0;
-    let replacement=p.heading?(hasBody||nextHeadingLevel>level?p.text:""):p.tableHeader?(hasTableRows?clean(p):""):
+    let replacement=p.fence?p.text:p.heading?(hasBody||nextHeadingLevel>level?p.text:""):p.tableHeader?(hasTableRows?clean(p):""):
       evidence?clean(p)+" "+evidence:missing.has(p)?"":clean(p);
     if(evidence&&p.tableRow&&clean(p).endsWith("|"))replacement=clean(p).slice(0,-1)+" "+evidence+" |";
     if(p.tableRow)hasTableRows||=!!replacement;
@@ -4722,6 +4756,36 @@ const aiCoverageLine=({total,missed})=>{
   if(!total)return "";
   const by=new Map();missed.forEach(({n,i})=>by.set(n,[...(by.get(n)||[]),i]));
   return "Cited "+(total-missed.length)+" of "+total+" sentences."+(missed.length?" Not cited: "+[...by].map(([n,list])=>"p."+n+" s."+aiRanges(list)).join("; ")+".":"");
+};
+// Diagrams: the model lists links, one per line, and only links the PDF can back are drawn.
+const AI_DIAGRAM=" Put a simple diagram under every heading that explains a mechanism, a concept or a definition, including processes, chains of causes, two-way relations, levels and figures. Add none under 'My reading'. For a definition, draw one line such as Term -- its meaning in a few of the author's words : is defined as. Write it as a fenced block that opens with ```diagram and closes with ```, holding one link per line and nothing else: Box -> Box : the text's own verb [p.N: \"exact excerpt\"]. Use -> for one direction only when the text states it, <-> only when the text says each shapes the other, -- for a link with no stated direction, and ((name)) for an outcome or end result. Name each box in five words or fewer, or eight for the meaning of a definition, with the author's own terms from that page. Every line needs its own exact excerpt. Use one to six lines, and never draw your own examples.";
+const aiEdge=line=>{
+  const marker=/\[p\.\s*(\d+)\s*:\s*["\u201c]([^\r\n]+?)["\u201d]\s*\]/g;
+  const marks=[...line.matchAll(marker)].map(m=>[+m[1],m[2]]);
+  const bare=line.replace(marker,"").replace(/\(\s*s\.\d+\s*\)/g,"").replace(/^\s*[-*]\s+/,"").trim();
+  const m=bare.match(/^(.+?)\s+(<->|->|--|\u2194|\u2192)\s+([^:]+?)(?:\s*:\s*(.+))?$/);
+  if(!m||/\s(?:<->|->|--|\u2194|\u2192)\s/.test(m[3]))return null;
+  const node=t=>({name:t.replace(/^\(\(|\)\)$|^\[|\]$/g,"").trim(),round:/^\(\(.+\)\)$/.test(t.trim())});
+  return {from:node(m[1].trim()),to:node(m[3].trim()),arrow:/^(?:<->|\u2194)$/.test(m[2])?"\u2194":m[2]==="--"?"\u2014":"\u2192",label:(m[4]||"").trim(),marks};
+};
+// The quote is on the cited page, and so are the words of both boxes.
+const aiProven=(edge,pages)=>!!edge&&edge.marks.some(([p,quote])=>{
+  const flat=s=>String(s||"").replace(/\s+/g," ").trim(),page=flat(pages[p-1]),q=flat(quote),text=nk(page);
+  const named=name=>{const words=(name.toLowerCase().match(/\p{L}{4,}/gu)||[]).map(w=>nk(w.replace(/s$/,""))).filter(Boolean);
+    return words.length?words.filter(w=>text.includes(w)).length>=Math.ceil(words.length*.6):!!nk(name)&&text.includes(nk(name))};
+  return q.length>=12&&page.includes(q)&&named(edge.from.name)&&named(edge.to.name);
+});
+const aiDiagrams=(text,pages)=>{
+  const lines=text.split("\n"),out=[];
+  for(let i=0;i<lines.length;i++){
+    if(!/^ {0,3}```\s*diagram\s*$/i.test(lines[i])){out.push(lines[i]);continue}
+    let j=i+1;while(j<lines.length&&!/^ {0,3}```/.test(lines[j]))j++;
+    if(j===lines.length){while(i+1<lines.length&&(!lines[i+1].trim()||aiEdge(lines[i+1])))i++;continue}  // never closed: drop it, keep the prose
+    const kept=lines.slice(i+1,j).filter(l=>aiProven(aiEdge(l),pages));
+    if(kept.length)out.push("```diagram",...kept,"```");
+    i=j;
+  }
+  return out.join("\n");
 };
 const aiScope=question=>{
   const range=question.match(/\b(?:PDF\s+pages?|pages?|halaman(?:\s+PDF)?)\s+(\d+)\b(?:\s*(?:[-\u2013\u2014]|to|through)\s*(\d+)\b)?/i);
@@ -4946,6 +5010,7 @@ const aiSend=async (text,flow=null)=>{text=String(text||"").trim();if(!text)retu
     else if(!flow&&!walk)sys+=" For a substantial question, go deep: group the answer under short topic headings, and for each point give the finding, its citation, and then why it matters. Connect the points and say where the evidence agrees or disagrees. For a simple question, answer in a few sentences. Add your own interpretation or critique only when the question asks for it, under the final heading **My reading**. In that section, explain what follows from evidence already cited above. Make clear that it is your inference and introduce no new factual claims or quotations. Write body text for every heading.";
     if(flow&&!walk)sys+=aiFlowPrompt(flow,kind,mapRange);
     if(walk)sys+=AI_WALK;
+    sys+=AI_DIAGRAM;
     if(mapBook)sys+=" Build an overview from the sampled text, table of contents and PDF bookmarks. Identify which parts the map can establish from those sources. Use bookmarks to locate headings and page boundaries, and quote only the supplied excerpts. Leave chapter arguments that the sample cannot establish for Guided reading.";
     if(startAtPage)sys+=" Start the guided reading directly at PDF page "+page+". Use the page selected in the request as the starting point.";
     sys+=" Keep any close-reading marker on the final line.";
