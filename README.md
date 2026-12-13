@@ -33,6 +33,7 @@ Zotero keeps your PDFs and highlights, but it does not draw a graph of how the c
 - Ask AI reading answers open with what the source is about, use short topic headings, and add a critique or “My reading” verdict only when you ask.
 - A dropped connection to the AI provider is retried once, answers stream so the line stays busy during long thinking, and a part that still fails is split smaller.
 - Ask AI reads only what you ask for: a named section, or the matching pages of a long PDF. It asks whether “page 77” is the printed page or the PDF page, and it writes more naturally.
+- Asked to explain a section or page range, Ask AI walks through it sentence by sentence in page order and shows which sentences it did not cite.
 - The tutorial has 22 steps in English and Indonesian and covers every workspace, including printed page numbers, sub-roles, the Roles graph, the Citations tab and the Word citation pane.
 
 ## Changes in 2.6.5
