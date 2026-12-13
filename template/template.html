@@ -4625,26 +4625,6 @@ const aiTrace=async(text,D,complete=false,model=aiModelPick(),maxRepairChars=160
 
 };
 window.__aiTrace=aiTrace;
-// Keyword (BM25) page search, so a long PDF is not sent whole for a single question.
-// ponytail: exact words with plural trimming; add embeddings if synonyms get missed.
-const AI_STOP=new Set("the and for are was were what why how who when where which does did say says said about this that these those with from into its their they them there here paper article book author authors chapter document text page pages explain describe tell give has have had can could would should not but also than then more most some any all one two our your you his her".split(" "));
-const aiPick=(pages,question,budget=36000)=>{
-  if(/\b(?:summari[sz]e|summary|overview|overall|whole|entire|structure|outline|critique|evaluate|review|weakness\w*|strength\w*|limitation\w*|(?:main|key) (?:argument|point|claim|idea|finding|contribution|conclusion|takeaway)s?|what is (?:this|the) \w+ about)\b/i.test(question))return null;
-  const words=s=>(s.toLowerCase().match(/\p{L}{3,}/gu)||[]).map(w=>w.length>4?w.replace(/s$/,""):w);
-  const terms=new Set(words(question).filter(w=>!AI_STOP.has(w)));
-  const docs=pages.map(words),N=docs.length,avg=docs.reduce((a,d)=>a+d.length,0)/(N||1)||1,score=Array(N).fill(0);
-  for(const t of terms){
-    const tf=docs.map(d=>d.reduce((a,w)=>a+(w===t),0)),df=tf.filter(Boolean).length,idf=Math.log(1+(N-df+.5)/(df+.5));
-    tf.forEach((f,i)=>{if(f)score[i]+=idf*f*2.2/(f+1.2*(.25+.75*docs[i].length/avg))});
-  }
-  const ranked=score.map((v,i)=>[v,i]).filter(([v])=>v>0).sort((a,b)=>b[0]-a[0]).map(([,i])=>i);
-  if(!ranked.length)return null;  // nothing matched: send the whole text
-  const picked=new Set();let used=0;
-  const add=i=>{if(i<0||i>=N||picked.has(i)||!pages[i].trim()||(picked.size&&used+pages[i].length>budget))return;picked.add(i);used+=pages[i].length};
-  add(ranked[0]);add(0);  // page 1 carries the abstract
-  for(const i of ranked){add(i);add(i+1);add(i-1)}
-  return [...picked].sort((a,b)=>a-b).map(i=>i+1);
-};
 const aiRanges=numbers=>numbers.reduce((a,p)=>{const l=a[a.length-1];l&&l[1]===p-1?l[1]=p:a.push([p,p]);return a},[]).map(([a,b])=>a===b?a:a+"–"+b).join(", ");
 // "page 77" may be the printed number or the PDF position, so ask before reading anything.
 const aiPageWords=text=>{
@@ -4723,7 +4703,7 @@ const aiSectionSpan=async(doc,name,scanned)=>{
 // "Explain pages 20–24" or "explain the X section": the reader wants all of it, in order.
 const aiWantsWalk=text=>!/^\s*Explain this passage/i.test(text)&&!/\bsummar/i.test(text)&&
   /\b(?:explain|read|walk\s+(?:me\s+)?through|go\s+through|cover|break\s+down|jelaskan)\b(?!\s+(?:what|why|how|whether|if)\b)/i.test(text);
-const AI_WALK=" The reader asked for the whole of this passage, explained in order. This overrides every instruction above about shape and length. Go through the <pdf> text from first to last, sentence by sentence (the (s.1), (s.2) numbers show the order; do not print them). Explain every sentence: skip none, and do not summarize, merge into an overview, reorder or group by topic. Use the heading **Page N** for each page, keep the source's own subheadings, and start a new paragraph where the source starts one. A paragraph that runs onto the next page stays under the page where it starts. If the request names a section, start at its heading and stop before the next heading, even inside the given pages. Open with at most two sentences and add no closing recap. Make each citation excerpt 6 to 12 words copied from the sentence it supports.";
+const AI_WALK=" The reader asked for the whole of this passage, explained in order. This overrides every instruction above about shape and length. Act as a friendly tutor: teach the passage, do not rewrite it. Say everything in your own everyday words. Never copy or lightly reword the sentences of the source; its wording belongs only inside citation markers and in its key terms. Before the details, give the big picture in a few sentences: the question this passage answers, its answer, and how the argument gets there. Then follow the text from first to last without printing the (s.1) numbers. Take each paragraph or idea in turn: give it a short plain heading with its page, such as **Why order matters (page 20)**, then one or two sentences on what it is really saying and why it matters, then bullet points that take its points in order. Synthesize as you go: say how each part builds on, limits or explains the one before it. Explain a hard idea with an everyday example or comparison, and say that the example is yours. Use a table where the text compares things, and explain each figure as a short chain of steps. Skip no point, condition, qualification or example, and do not regroup by topic. Keep it tight: one idea to a bullet and no repetition. End with **How it fits together**: connect the ideas across the whole passage into one argument, as a short chain or a table of what depends on what, and say what follows from it. Do not just list the parts again. If the request names a section, start at its heading and stop before the next heading, even inside the given pages. Put a citation marker after each sentence or bullet that states something from the document, with an excerpt of 6 to 12 words. A bullet that explains two source sentences takes both markers.";
 // Which sentences the answer cites, so a skipped one shows. inside: count only between the first and last cited.
 const aiCoverage=(pages,numbers,answer,inside=false)=>{
   const cited=[...answer.matchAll(/\[p\.\s*(\d+)\s*:\s*["\u201c]([\s\S]*?)["\u201d]\s*\]/g)];
@@ -4948,24 +4928,12 @@ const aiSend=async (text,flow=null)=>{text=String(text||"").trim();if(!text)retu
     if(requestedScope&&D.scope&&!flow&&!passage)searched="Read PDF "+(D.scope[1]>D.scope[0]?"pages "+D.scope[0]+"\u2013"+D.scope[1]:"page "+D.scope[0])+" only.";
     else if((!flow||flow.action==="question")&&!passage&&!requestedScope&&!mapBook){
       const name=aiSectionName(text),span=name&&D.doc?await halt(aiSectionSpan(D.doc,name,await ocrHydrate(id0))):null;
-      let pages=null;
       if(span){
         section=true;
-        pages=Array.from({length:span.last-span.first+1},(_,i)=>span.first+i);
+        const pages=Array.from({length:span.last-span.first+1},(_,i)=>span.first+i),keep=new Set(pages);
         searched="Read \u201c"+name+"\u201d only: PDF pages "+aiRanges(pages)+"."+(span.guessed?" Where it ends is a guess: name a page range if it is cut off.":"");
         partial=" The <pdf> block holds only the pages of the section the reader asked for. Answer from them.";
-      }else if(name||(!flow&&D.text.length>60000)){
-        const last=histOf(id0).slice(0,-1).filter(m=>m.role==="user"&&!m.flow).pop();  // a short follow-up borrows its words
-        const followUp=/\b(?:it|its|that|this|they|them|their|those|these|one|more|same|also)\b|^\s*(?:and|what about|how about)\b/i.test(text)&&text.split(/\s+/).length<9;
-        pages=aiPick(D.pages,name||(last&&followUp?text+" "+last.content:text));
-        if(pages){
-          searched="Searched the PDF and sent pages "+aiRanges(pages)+" of "+D.pages.length+". To send every page, add \u201cwhole PDF\u201d to your question.";
-          partial=" The <pdf> block holds only the pages a keyword search picked for this question. If they do not answer it, say so and suggest asking again with the words \"whole PDF\". Never say that the document does not discuss the topic.";
-        }
-      }
-      if(pages){
-        const keep=new Set(pages);  // D is cached by aiLoad: trim a copy, never D itself
-        D={...D,text:D.text.split(/(?=\[p\.\d+\])/).filter(b=>keep.has(+b.match(/^\[p\.(\d+)\]/)?.[1])).join("")};
+        D={...D,text:D.text.split(/(?=\[p\.\d+\])/).filter(b=>keep.has(+b.match(/^\[p\.(\d+)\]/)?.[1])).join("")};  // D is cached by aiLoad: trim a copy
       }
     }
     let sys="You help a researcher understand the PDF supplied in <pdf> tags, with [p.N] page blocks. Write in American English (color, organize, analyze). Answer the question directly in the first paragraph. Then explain the reasoning in short connected paragraphs, using a few descriptive headings only when helpful. Use lists for parallel examples or steps. Distinguish the author's argument from your interpretation in the wording, without tags such as \"Author claim:\" before sentences. Report the limitations the authors state. Do not invent missing evidence. Cite every sentence that states something from the document, immediately, with [p.N: \"an exact excerpt from that page\"], at most 30 words. Use PDF page numbers starting at 1. Cite only pages supplied to you. Say when the supplied text cannot answer the question. Do not claim to have read pages absent from the context. Avoid repetitive summaries and artificial labels on every sentence.";

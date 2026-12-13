@@ -1,21 +1,12 @@
-// What a question sends: matching pages, a named section, or a page the reader has been asked about.
+// What a question sends: a named section, or a page the reader has been asked about.
 const fs=require("fs"),path=require("path"),assert=require("assert");
 const html=fs.readFileSync(path.join(__dirname,"..","template","template.html"),"utf8").replace(/\r\n/g,"\n");
-const code=html.slice(html.indexOf("const AI_STOP="),html.indexOf("const aiScope="));
+const code=html.slice(html.indexOf("const aiRanges="),html.indexOf("const aiScope="));
 const nk=s=>s.toLowerCase().replace(/[^a-z0-9]/g,"");
 let lines=[];
-const {aiPick,aiRanges,aiPageWords,aiPageRewrite,aiSectionName,aiSectionSpan,aiWantsWalk,aiCoverage,aiCoverageLine}=new Function("nk","aiBookmarkPage","aiPageText",
-  code+"return {aiPick,aiRanges,aiPageWords,aiPageRewrite,aiSectionName,aiSectionSpan,aiWantsWalk,aiCoverage,aiCoverageLine};")(nk,async(d,item)=>item.page,async(d,n)=>lines[n-1]||"");
+const {aiRanges,aiPageWords,aiPageRewrite,aiSectionName,aiSectionSpan,aiWantsWalk,aiCoverage,aiCoverageLine}=new Function("nk","aiBookmarkPage","aiPageText",
+  code+"return {aiRanges,aiPageWords,aiPageRewrite,aiSectionName,aiSectionSpan,aiWantsWalk,aiCoverage,aiCoverageLine};")(nk,async(d,item)=>item.page,async(d,n)=>lines[n-1]||"");
 
-const pages=Array.from({length:20},()=>"general words about the study ".repeat(100));
-pages[11]+=" remittances reduce poverty among households";
-const got=aiPick(pages,"Do remittances reduce poverty?",13000);
-assert(got.includes(12)&&got.includes(1)&&got.includes(11)&&got.includes(13),"match, neighbours and page 1: "+got);
-assert(got.reduce((a,p)=>a+pages[p-1].length,0)<=13000,"budget held");
-assert.strictEqual(aiPick(pages,"Summarize the paper"),null,"broad question sends everything");
-assert.strictEqual(aiPick(pages,"What are the main findings?"),null);
-assert.strictEqual(aiPick(pages,"Apa hasilnya?"),null,"no match sends everything");
-assert.strictEqual(aiPick(pages,"Do remittances reduce poverty? Use the whole PDF"),null,"the escape the status line offers");
 assert.strictEqual(aiRanges([1,11,12,13,20]),"1, 11–13, 20");
 
 // "page N" is ambiguous; "PDF page N" and the viewer's passage button are not
