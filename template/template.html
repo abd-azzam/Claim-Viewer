@@ -4641,12 +4641,17 @@ const aiTrace=async(text,D,complete=false,model=aiModelPick(),maxRepairChars=160
     finally{clearTimeout(timer)}
   }
   const missing=new Set(miss);
+  // a point with no quote on the page stays and says so; lead-ins, labels and rules need no mark
+  const unquoted=p=>{const t=clean(p);
+    const label=!/\[p\./.test(p.text)&&!/[.!?]["\u201d\u2019)*_]*$/.test(t)&&t.split(/\s+/).length<5;
+    if(!p.tableRow&&(label||/:\s*$/.test(t)||/^\s*(?:[-*_]\s*){3,}$/.test(t)))return t;
+    return p.tableRow&&t.endsWith("|")?t.slice(0,-1)+"*(no quote)* |":t+" *(no quote)*"};
   let out=src,hasBody=false,hasTableRows=false,nextHeadingLevel=0;
   for(const p of pts.reverse()){
     const evidence=repaired.get(p);
     const level=p.heading?(p.text.trim().match(/^#+/)?.[0].length||3):0;
     let replacement=p.fence?p.text:p.heading?(hasBody||nextHeadingLevel>level?p.text:""):p.tableHeader?(hasTableRows?clean(p):""):
-      evidence?clean(p)+" "+evidence:missing.has(p)?"":clean(p);
+      evidence?clean(p)+" "+evidence:missing.has(p)?unquoted(p):clean(p);
     if(evidence&&p.tableRow&&clean(p).endsWith("|"))replacement=clean(p).slice(0,-1)+" "+evidence+" |";
     if(p.tableRow)hasTableRows||=!!replacement;
     else hasTableRows=false;
@@ -4737,7 +4742,7 @@ const aiSectionSpan=async(doc,name,scanned)=>{
 // "Explain pages 20–24" or "explain the X section": the reader wants all of it, in order.
 const aiWantsWalk=text=>!/^\s*Explain this passage/i.test(text)&&!/\bsummar/i.test(text)&&
   /\b(?:explain|read|walk\s+(?:me\s+)?through|go\s+through|cover|break\s+down|jelaskan)\b(?!\s+(?:what|why|how|whether|if)\b)/i.test(text);
-const AI_WALK=" The reader asked for the whole of this passage, explained in order. This overrides every instruction above about shape and length. Act as a friendly tutor: teach the passage, do not rewrite it. Say everything in your own everyday words. Never copy or lightly reword the sentences of the source; its wording belongs only inside citation markers and in its key terms. Before the details, give the big picture in a few sentences: the question this passage answers, its answer, and how the argument gets there. Then follow the text from first to last without printing the (s.1) numbers. Divide the explanation into several sections by content, one for each main idea or turn in the argument. Give each a short heading that names the idea, such as **Why order matters**. Never use page numbers as headings or inside them, because the citations already show the pages. Under each heading, explain in connected paragraphs of two or three sentences, the way a tutor talks: what it says, why it matters and how one point leads to the next, keeping the order of the text. Use a bullet list only for a true set of parallel items, such as measures, forms or steps, and at most one list in a section. Synthesize as you go: say how each part builds on, limits or explains the one before it. Explain a hard idea with an everyday example or comparison, and say that the example is yours. Use a table where the text compares things, and explain each figure as a short chain of steps. Skip no point, condition, qualification or example, and do not regroup by topic. Keep it tight: no paragraph longer than three sentences, and no repetition. End with **How it fits together**: connect the ideas across the whole passage into one argument, as a short chain or a table of what depends on what, and say what follows from it. Do not just list the parts again. If the request names a section, start at its heading and stop before the next heading, even inside the given pages. Put a citation marker after each sentence or bullet that states something from the document, with an excerpt of 6 to 12 words. A bullet that explains two source sentences takes both markers.";
+const AI_WALK=" The reader asked for the whole of this passage, explained in order. This overrides every instruction above about shape and length. Act as a friendly tutor: teach the passage, do not rewrite it. Say everything in your own everyday words. Never copy or lightly reword the sentences of the source; its wording belongs only inside citation markers and in its key terms. Before the details, give the big picture in a few sentences: the question this passage answers, its answer, and how the argument gets there. Then follow the text from first to last without printing the (s.1) numbers. Divide the explanation into several sections by content, one for each main idea or turn in the argument. Give each a short heading that names the idea, such as **Why order matters**. Never use page numbers as headings or inside them, because the citations already show the pages. Under each heading, explain in connected paragraphs of two or three sentences, the way a tutor talks: what it says, why it matters and how one point leads to the next, keeping the order of the text. Use a bullet list only for a true set of parallel items, such as measures, forms or steps, and at most one list in a section. Synthesize as you go: say how each part builds on, limits or explains the one before it. Explain a hard idea with an everyday example or comparison, and say that the example is yours. Use a table where the text compares things, and explain each figure as a short chain of steps. Skip no point, condition, qualification or example, and do not regroup by topic. Keep it tight: no paragraph longer than three sentences, and no repetition. End with **How it fits together**: connect the ideas across the whole passage into one argument, as a short chain or a table of what depends on what, and say what follows from it. Do not just list the parts again. If the request names a section, start at its heading and stop before the next heading, even inside the given pages. Put a citation marker after each sentence or bullet that states something from the document, with an excerpt of 6 to 12 words. A sentence that explains two source sentences takes both markers.";
 // Which sentences the answer cites, so a skipped one shows. inside: count only between the first and last cited.
 const aiCoverage=(pages,numbers,answer,inside=false)=>{
   const cited=[...answer.matchAll(/\[p\.\s*(\d+)\s*:\s*["\u201c]([\s\S]*?)["\u201d]\s*\]/g)];
@@ -5026,7 +5031,7 @@ const aiSend=async (text,flow=null)=>{text=String(text||"").trim();if(!text)retu
       previous.filter(m=>m.flow?.mode===flow.mode&&(m.flow.action!=="question"||flow.action==="question"))):
       D.scope?[]:previous.filter(m=>!m.flow)).slice(-10);
     if(!standalonePage&&progress&&!history.includes(progress)&&flow.action!=="map"&&flow.action!=="full")history.unshift(progress);
-    const context=history.map(({role,content})=>({role,content}));
+    const context=history.map(({role,content})=>({role,content:String(content).replace(/ ?\*\(no quote\)\*/g,"")}));
     const system={role:"system",content:sys,...(model.startsWith("profile:")?{session:id0}:{})};
     const msgs=JSON.stringify([system].concat(context,withPdf));
     const unreadablePage=pageStep&&!D.pages[page-1].trim();

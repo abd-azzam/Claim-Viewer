@@ -225,7 +225,7 @@ for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLi
  ctx.pywebview.api.ai_chat=async()=>({ok:true,text:'1. [p.1: "The estimate fell after adjustment and became zero."]\n2. [p.2: "The sample included twelve cases."]'});
  const checked=await vm.runInContext(`aiTrace('The estimate fell. [p.1: "The estimate fell after adjustment."]\\n\\nIt became zero. [p.2: "The estimate fell after adjustment."]\\n\\nThe sample had twelve cases.',pdf)`,ctx);
  assert(checked.includes('The estimate fell. [p.1: "The estimate fell after adjustment."]'));
- assert(!checked.includes('It became zero'));
+ assert(checked.includes('It became zero. *(no quote)*'),'a claim its quote does not back stays, marked');
  assert(!checked.includes('Detail withheld'));
  assert(checked.includes('The sample had twelve cases. [p.2: "The sample included twelve cases."]'));
  console.log('PASS: exact citations survive, wrong-page and fabricated quotes do not, and exact repairs are retained');
@@ -269,9 +269,9 @@ for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLi
  ctx.table=table;
  const checkedTable=await vm.runInContext('aiTrace(table,pdf)',ctx);
  assert(checkedTable.startsWith('## Evidence\n### Comparison\n| Case | Finding |\n| --- | --- |'));
- assert.match(checkedTable,/The estimate fell after adjustment\."\] \|\n\| C \|/);
- assert.doesNotMatch(checkedTable,/unsupported row/);
- console.log('PASS: citation checking keeps table headings and removes unsupported rows without breaking the table');
+ assert.match(checkedTable,/The estimate fell after adjustment\."\] \|\n\| B \| An unsupported row\. \*\(no quote\)\* \|\n\| C \|/);
+ 
+ console.log('PASS: citation checking keeps table headings and marks unsupported rows without breaking the table');
  let repairs=0;
  ctx.pywebview.api.ai_chat=()=>{repairs++;return new Promise(()=>{})};
  const cited='The estimate fell. [p.1: "The estimate fell after adjustment."]';
@@ -281,8 +281,8 @@ for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLi
  ctx.setTimeout=(fn,ms)=>{assert.equal(ms,12000);return setTimeout(fn,0)};
  const slow=await trace(cited+'\n\n'+Array(12).fill('An unsupported detail.').join('\n\n'),ctx.pdf);
  assert.equal(repairs,1,'A slow provider must not trigger retries or extra batches');
- assert.equal(slow,cited);
- console.log('PASS: citation repair times out without delaying verified evidence or exposing unsupported details');
+ assert.equal(slow,cited+'\n\n'+Array(12).fill('An unsupported detail. *(no quote)*').join('\n\n'));
+ console.log('PASS: citation repair times out without delaying verified evidence, and marks unsupported details');
  let completeCalls=0;
  ctx.setTimeout=(fn,ms)=>{assert.equal(ms,15000);return setTimeout(fn,100)};
  ctx.pywebview.api.ai_chat=async()=>{
@@ -293,7 +293,7 @@ for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLi
  const complete=await trace(points,ctx.pdf,true);
  assert.equal(completeCalls,4,'More complete runs at most four repair batches');
  assert(complete.includes('Detail 19. [p.2: "The sample included twelve cases."]'));
- assert(!complete.includes('Detail 25.'));
+ assert(complete.includes('Detail 25. *(no quote)*'),'beyond the repair budget a point stays, marked');
  console.log('PASS: More complete repairs later details within its request budget');
  const run=code=>vm.runInContext(code,ctx);
  for(const name of ['aiflow','aigranularity','aichapterpace','aiflowstep','ainotes','aipagenumber','aiflowread','aiflowmap'])elements[name]={dataset:{}};
