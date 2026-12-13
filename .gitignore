@@ -18,6 +18,8 @@ release/*
 
 # Account data written by the app
 /library.json
+/.env
+/ai-levels.json
 /sources.js
 /state.js
 /state.json

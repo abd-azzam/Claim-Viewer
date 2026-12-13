@@ -49,6 +49,6 @@ for path in stage.rglob('*'):
     if not path.is_file():continue
     rel=path.relative_to(stage)
     assert rel.parts[0] in ('lib','word','tools','template') or str(rel) in ('ClaimViewer.exe','README.md','library.json','index.html','sources.js'),f'Unexpected root asset: {rel}'
-    assert path.name not in {'ai.json','providers.json','state.json','state.js','ocr.json','last-pages.json','service-config.json','manifest.xml','catalog-config.json','data-root.txt'},f'Account data: {rel}'
+    assert path.name not in {'ai.json','providers.json','state.json','state.js','ocr.json','last-pages.json','service-config.json','manifest.xml','catalog-config.json','data-root.txt','.env','ai-levels.json'},f'Account data: {rel}'
     assert path.suffix.lower() not in ('.pdf','.docx','.pem','.cer','.bak','.bin'),f'Private/runtime artifact: {rel}'
 print('Distribution gate PASS: required assets present, empty library, no research/account files.')

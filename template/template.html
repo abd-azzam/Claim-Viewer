@@ -810,6 +810,16 @@ aside>.tabs,.top,#flt::before{flex:none}
 #ed .chipsug .sugnone{color:var(--mute);cursor:default}
 #ed .chipsug .sugnone:hover{background:none}
 #nask p{white-space:pre-line}
+#aipick{min-width:0;min-height:30px;padding:0 8px;border:1px solid transparent;border-radius:6px;background:var(--panel);color:var(--ink);font:inherit;font-size:11.5px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+#aipick:hover{border-color:var(--ctl)}
+#aipick:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#aimenu,#aisub{position:fixed;z-index:60;display:flex;flex-direction:column;overflow:auto;max-height:min(60vh,420px);min-width:200px;padding:4px;border:1px solid var(--line);border-radius:9px;background:var(--panel);box-shadow:var(--sh)}
+#aisub{min-width:130px;z-index:61}
+#aimenu p{margin:6px 10px 2px;font-size:11px;font-weight:600;color:var(--mute)}
+#aimenu button,#aisub button{display:flex;flex:none;justify-content:space-between;gap:12px;padding:6px 10px;border:0;border-radius:6px;background:none;color:var(--ink);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+#aimenu button:hover,#aisub button:hover,#aimenu button[aria-expanded=true]{background:var(--line)}
+#aimenu button:focus-visible,#aisub button:focus-visible{background:var(--line);outline:2px solid var(--acc);outline-offset:-2px}
+#aimenu button[aria-current=true],#aisub button[aria-checked=true]{font-weight:600;color:var(--acc)}
 </style>
 <link rel="stylesheet" href="lib/workspace.css"><link rel="stylesheet" href="lib/provider-settings.css"><script src="lib/source-context.js"></script><script src="lib/provider-settings.js"></script><link rel="stylesheet" href="lib/settings.css"><script src="lib/i18n.js"></script><script src="lib/settings.js?v=close-reading"></script><script src="lib/idea-layout.js"></script><script src="lib/workspace.js?v=verify-draft-excerpts"></script><script defer src="lib/tutorial.js?v=close-reading"></script><link rel="stylesheet" href="lib/reading-guide.css"><script src="lib/reading-guide.js?v=one-note-editor"></script><script src="citations.js"></script><script src="citations-manual.js"></script><script src="lib/citations-view.js"></script></head>
 <body>
@@ -941,7 +951,7 @@ aside>.tabs,.top,#flt::before{flex:none}
 </div>
 <div id="aikeybox" hidden><p>Connect your AI provider in Settings.</p><button type="button" onclick="claimSettings('ai')">Set up AI</button><small id="aikeyms"></small></div>
 <div id="ailog" aria-live="polite"></div>
-<form id="aif"><div class="aiinwrap"><textarea id="aiin" rows="2" placeholder="Ask about this reading" title="Enter sends, Shift+Enter starts a new line"></textarea><div class="aitoolbar"><div class="aioptions"><select id="aicheckmode" aria-label="Citation checking" title="More complete makes more repair requests and can take up to a minute"><option value="fast">Citations: Fast</option><option value="complete">Citations: More complete</option></select><select id="aimodel" aria-label="Model" title="Model"><option value="deepseek-flash">Flash</option><option value="deepseek-v4-pro">V4-Pro</option></select></div><button type="submit" id="aisend" aria-label="Send message" title="Send message"><svg class="go" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5v9l7-4.5z"/></svg><svg class="halt" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"/></svg></button></div></div></form>
+<form id="aif"><div class="aiinwrap"><textarea id="aiin" rows="2" placeholder="Ask about this reading" title="Enter sends, Shift+Enter starts a new line"></textarea><div class="aitoolbar"><div class="aioptions"><select id="aicheckmode" aria-label="Citation checking" title="More complete makes more repair requests and can take up to a minute"><option value="fast">Citations: Fast</option><option value="complete">Citations: More complete</option></select><select id="aimodel" aria-label="Model" title="Model" hidden><option value="deepseek-flash">Flash</option><option value="deepseek-v4-pro">V4-Pro</option></select><button type="button" id="aipick" aria-haspopup="menu" aria-expanded="false" aria-label="Model and thinking level">Model</button></div><button type="submit" id="aisend" aria-label="Send message" title="Send message"><svg class="go" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5v9l7-4.5z"/></svg><svg class="halt" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.5"/></svg></button></div></div></form>
 </div></section>
 <button id="hr" type="button" class="pane-toggle" title="Hide right pane" aria-label="Hide right pane"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14"/></svg></button>
 <div id="prog" hidden role="status" aria-live="polite"><div class="pbar"><i></i></div><span id="progtxt">Working\u2026</span></div>
@@ -4198,6 +4208,7 @@ const aiModels=async()=>{const sel=$("aimodel");if(!sel||!(window.pywebview&&pyw
   sel.title="Model: "+(labels[sel.value]||sel.value);
   sel.onchange=()=>{sel.title="Model: "+(labels[sel.value]||sel.value)};
   try{store.set("cv:aimodel",sel.value)}catch(e){}
+  aiPickLabel();
 };
 const aiBookmarkPage=async(doc,entry)=>{
   const dest=typeof entry.dest==="string"?await doc.getDestination(entry.dest):entry.dest;
@@ -5001,7 +5012,45 @@ document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest
   if(e.target.id==="aiconf"){providerSettings();return}
 });
 
-document.addEventListener("change",e=>{if(e.target.id==="aimodel")try{store.set("cv:aimodel",e.target.value)}catch(err){}});
+document.addEventListener("change",e=>{if(e.target.id==="aimodel"){try{store.set("cv:aimodel",e.target.value)}catch(err){}aiPickLabel()}});
+// One picker: the models, and beside the chosen model its thinking levels, as opencode lists them.
+const AI_LEVELS={default:"Default",none:"Off",minimal:"Minimal",low:"Low",medium:"Medium",high:"High",xhigh:"Extra high",max:"Max"};
+const aiLevelsOf=async m=>{const none={levels:["default"],level:"default"};if(!m||!(window.pywebview&&pywebview.api&&pywebview.api.ai_levels))return none;
+  try{const r=await pywebview.api.ai_levels(m);return r&&r.ok?r:none}catch(e){return none}};
+const aiModelName=v=>{const o=[...$("aimodel").options].find(o=>o.value===v);return o?o.textContent.replace(/ \(saved\)$/,""):v};
+const aiPickLabel=async()=>{const sel=$("aimodel"),b=$("aipick");if(!b)return;const m=sel.value;b.textContent=m?aiModelName(m):"Choose model";if(!m)return;
+  const r=await aiLevelsOf(m);if(sel.value===m&&r.level!=="default")b.textContent=aiModelName(m)+" · "+(AI_LEVELS[r.level]||r.level);b.title="Model: "+b.textContent};
+const aiMenuClose=()=>{document.querySelectorAll("#aimenu,#aisub").forEach(n=>n.remove());$("aipick")?.setAttribute("aria-expanded","false")};
+const aiChoose=async(model,level)=>{const sel=$("aimodel");sel.value=model;sel.dispatchEvent(new Event("change",{bubbles:true}));aiMenuClose();
+  if(level!==null&&window.pywebview?.api?.ai_set_level)await pywebview.api.ai_set_level(model,level);await aiPickLabel();$("aipick").focus()};
+const aiSubMenu=async(row,focus)=>{const model=row.dataset.model,r=await aiLevelsOf(model);if(!row.isConnected)return;
+  document.getElementById("aisub")?.remove();document.querySelectorAll("#aimenu [data-model]").forEach(x=>x.setAttribute("aria-expanded",String(x===row)));
+  if(r.levels.length<2){if(focus)aiChoose(model,null);return}
+  const s=document.createElement("div");s.id="aisub";s.dataset.model=model;s.setAttribute("role","menu");s.setAttribute("aria-label","Thinking level for "+aiModelName(model));
+  s.innerHTML=r.levels.map(l=>`<button type="button" role="menuitemradio" aria-checked="${l===r.level}" data-level="${esc(l)}">${esc(AI_LEVELS[l]||l)}</button>`).join("");
+  document.body.append(s);const a=row.getBoundingClientRect(),m=$("aimenu").getBoundingClientRect(),w=s.offsetWidth;
+  s.style.left=(m.right+w+4<=innerWidth?m.right+4:m.left-w-4)+"px";s.style.top=Math.max(8,Math.min(a.top,innerHeight-s.offsetHeight-8))+"px";
+  if(focus)(s.querySelector('[aria-checked="true"]')||s.firstChild).focus()};
+const aiMenu=()=>{if(document.getElementById("aimenu"))return aiMenuClose();const sel=$("aimodel"),b=$("aipick");if(!sel.options.length)return;
+  const m=document.createElement("div");m.id="aimenu";m.setAttribute("role","menu");m.setAttribute("aria-label","Models");
+  const item=o=>`<button type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" aria-current="${o.value===sel.value}" data-model="${esc(o.value)}">${esc(o.textContent.replace(/ \(saved\)$/,""))}<span aria-hidden="true">\u203a</span></button>`;
+  m.innerHTML=[...sel.children].map(g=>g.tagName==="OPTGROUP"?`<p>${esc(g.label)}</p>`+[...g.children].map(item).join(""):item(g)).join("");
+  document.body.append(m);b.setAttribute("aria-expanded","true");const a=b.getBoundingClientRect();
+  m.style.left=Math.max(8,Math.min(a.left,innerWidth-m.offsetWidth-8))+"px";m.style.top=Math.max(8,a.top-m.offsetHeight-6)+"px";
+  (m.querySelector('[aria-current="true"]')||m.querySelector("[data-model]")).focus()};
+document.addEventListener("click",e=>{
+  if(e.target.closest("#aipick"))return aiMenu();
+  const row=e.target.closest("#aimenu [data-model]");if(row)return aiSubMenu(row,true);
+  const lvl=e.target.closest("#aisub [data-level]");if(lvl)return aiChoose(document.getElementById("aisub").dataset.model,lvl.dataset.level);
+  if(!e.target.closest("#aimenu,#aisub"))aiMenuClose()});
+document.addEventListener("mouseover",e=>{const row=e.target.closest&&e.target.closest("#aimenu [data-model]");
+  if(row&&document.getElementById("aisub")?.dataset.model!==row.dataset.model)aiSubMenu(row,false)});
+document.addEventListener("keydown",e=>{const box=e.target.closest&&e.target.closest("#aimenu,#aisub");if(!box)return;
+  const items=[...box.querySelectorAll("button")],i=items.indexOf(e.target);
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();items[(i+(e.key==="ArrowDown"?1:-1)+items.length)%items.length].focus()}
+  else if(box.id==="aimenu"&&e.key==="ArrowRight"){e.preventDefault();aiSubMenu(e.target,true)}
+  else if(box.id==="aisub"&&(e.key==="ArrowLeft"||e.key==="Escape")){e.preventDefault();const row=document.querySelector(`#aimenu [data-model="${CSS.escape(box.dataset.model)}"]`);box.remove();row?.focus()}
+  else if(e.key==="Escape"){e.preventDefault();aiMenuClose();$("aipick").focus()}});
 try{$("aicheckmode").value=store.get("cv:aicheckmode")==="complete"?"complete":"fast"}catch(e){}
 $("aicheckmode").onchange=e=>{try{store.set("cv:aicheckmode",e.target.value)}catch(err){}};
 window.addEventListener('cv-models-changed',()=>aiModels());

@@ -9,6 +9,8 @@ import unittest
 from unittest.mock import patch
 
 APP = Path(__file__).resolve().parents[1]
+import sys
+sys.path.insert(0, str(APP))  # cv_providers imports the app's own modules
 spec = importlib.util.spec_from_file_location('claim_viewer_providers', APP / 'cv_providers.py')
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
