@@ -22,7 +22,7 @@ const ctx={AI:{hist:{},logs:{},pending:new Set(),stops:new Map(),restoring:new M
  return {ok:true,token:'t'}},ai_stream_poll:async()=>{
  if(++polls===1)return {ok:true,r:'Visible reasoning',c:'Partial answer',done:false};await held;return {ok:true,r:'Visible reasoning',c:'Complete answer',done:true};}}}};
 ctx.window=ctx;vm.createContext(ctx);
-for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLine=','// Follow the newest'],['const aiThinkNew=','const aiStatus='],['const aiChatControls=','const rtab='],['const aiBookmarkPage=','const histOf='],['const AI_STOP=','const aiAsk=']])vm.runInContext(source.slice(source.indexOf(start),source.indexOf(end)),ctx);
+for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLine=','// Follow the newest'],['const aiThinkNew=','const aiStatus='],['const aiChatControls=','const rtab='],['const aiBookmarkPage=','const histOf='],['const aiRanges=','const aiAsk=']])vm.runInContext(source.slice(source.indexOf(start),source.indexOf(end)),ctx);
 (async()=>{
  const pending=vm.runInContext('aiSend("Explain this")',ctx);
  await new Promise(r=>setTimeout(r,20));
