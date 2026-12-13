@@ -1,5 +1,6 @@
 """Claim Viewer model connections; keys use the app's Windows DPAPI helper."""
 import ai_levels
+import http.client
 import json
 import uuid
 import urllib.request
@@ -25,6 +26,69 @@ def _catalog_urls(provider, base):
         urls.append('https://opencode.ai/inference/v1/models')
     urls.append(base.rstrip('/') + '/models')
     return list(dict.fromkeys(urls))
+
+
+DROPPED = (ConnectionResetError, ConnectionAbortedError, http.client.RemoteDisconnected, http.client.IncompleteRead)
+
+
+def dropped(error):
+    if isinstance(error, urllib.error.URLError) and not isinstance(error, urllib.error.HTTPError):
+        error = error.reason
+    return isinstance(error, DROPPED)
+
+
+def with_retry(run, received=lambda: False, stopped=lambda: False):
+    """Run a provider request; try once more if the connection dropped before any text reached the reader."""
+    for attempt in (1, 2):
+        start = time.monotonic()
+        try:
+            return run()
+        except Exception as e:
+            if not dropped(e):
+                raise
+            if attempt == 2 or received() or stopped():
+                raise ValueError('The provider closed the connection after %d s. Try again, or choose a lower '
+                                 'thinking level.' % (time.monotonic() - start)) from None
+            time.sleep(2)
+
+
+def _collect(response, protocol, state):
+    """Read a server-sent event stream into state: c answer, r reasoning, finish."""
+    for raw in response:
+        if state.get('stop'):  # the reader pressed stop
+            break
+        line = raw.decode('utf-8', 'replace').strip()
+        if not line.startswith('data:'):
+            continue
+        data = line[5:].strip()
+        if data == '[DONE]':
+            break
+        event = json.loads(data)
+        if event.get('error') or event.get('type') == 'error':
+            raise ValueError(str(event.get('error', 'Provider stream failed')))
+        if protocol == 'anthropic':
+            delta = event.get('delta') or {}
+            state['r'] += delta.get('thinking', '')
+            state['c'] += delta.get('text', '')
+            if delta.get('stop_reason') == 'max_tokens':
+                state['finish'] = 'length'
+        elif protocol == 'responses':
+            kind = event.get('type', '')
+            if kind == 'response.output_text.delta':
+                state['c'] += event.get('delta', '')
+            elif kind in ('response.reasoning_summary_text.delta', 'response.reasoning_text.delta'):
+                state['r'] += event.get('delta', '')
+            elif kind == 'response.incomplete' and responses_output_limit(event.get('response') or {}):
+                state['finish'] = 'length'
+            elif kind in ('response.failed', 'response.incomplete'):
+                raise ValueError('Provider response did not complete')
+        else:
+            for choice in event.get('choices', []):
+                delta = choice.get('delta') or {}
+                state['r'] += delta.get('reasoning_content') or delta.get('reasoning') or ''
+                state['c'] += delta.get('content') or ''
+                if choice.get('finish_reason'):
+                    state['finish'] = choice['finish_reason']
 
 
 class Providers:
@@ -137,6 +201,11 @@ class Providers:
         return self.chat(ident, messages, state)
 
     def chat(self, ident, messages, state=None):
+        return with_retry(lambda: self._send(ident, messages, state),
+                          received=lambda: bool(state and (state.get('c') or state.get('r'))),
+                          stopped=lambda: bool(state and state.get('stop')))
+
+    def _send(self, ident, messages, state=None):
         path = getattr(self, 'path', None)
         level = ai_levels.get(path.parent, 'profile:' + ident) if path else 'default'  # the thinking level chosen for this model
         ident, _, selected = ident.partition(':')
@@ -168,8 +237,7 @@ class Providers:
             session = messages[0].get('session') if messages else None
             conversation = uuid.uuid5(uuid.NAMESPACE_URL, ident + ':' + session) if session else uuid.uuid4()
             headers.update({'User-Agent': 'ClaimViewer', 'x-opencode-session': 'ses_' + conversation.hex})
-        if state is not None:
-            body['stream'] = True
+        body['stream'] = True
         ai_levels.apply(body, protocol, base, level)
         req = urllib.request.Request(url, data=json.dumps(body).encode(), headers=headers)
         try:
@@ -186,42 +254,15 @@ class Providers:
             raise
         with response:
             if state is not None:
-                for raw in response:
-                    if state.get('stop'):  # the reader pressed stop
-                        break
-                    line = raw.decode('utf-8', 'replace').strip()
-                    if not line.startswith('data:'):
-                        continue
-                    data = line[5:].strip()
-                    if data == '[DONE]':
-                        break
-                    event = json.loads(data)
-                    if event.get('error') or event.get('type') == 'error':
-                        raise ValueError(str(event.get('error', 'Provider stream failed')))
-                    if protocol == 'anthropic':
-                        delta = event.get('delta') or {}
-                        state['r'] += delta.get('thinking', '')
-                        state['c'] += delta.get('text', '')
-                        if delta.get('stop_reason') == 'max_tokens':
-                            state['finish'] = 'length'
-                    elif protocol == 'responses':
-                        kind = event.get('type', '')
-                        if kind == 'response.output_text.delta':
-                            state['c'] += event.get('delta', '')
-                        elif kind in ('response.reasoning_summary_text.delta', 'response.reasoning_text.delta'):
-                            state['r'] += event.get('delta', '')
-                        elif kind == 'response.incomplete' and responses_output_limit(event.get('response') or {}):
-                            state['finish'] = 'length'
-                        elif kind in ('response.failed', 'response.incomplete'):
-                            raise ValueError('Provider response did not complete')
-                    else:
-                        for choice in event.get('choices', []):
-                            delta = choice.get('delta') or {}
-                            state['r'] += delta.get('reasoning_content') or delta.get('reasoning') or ''
-                            state['c'] += delta.get('content') or ''
-                            if choice.get('finish_reason'):
-                                state['finish'] = choice['finish_reason']
+                _collect(response, protocol, state)
                 return
+            kind = str(getattr(getattr(response, 'headers', None), 'get', lambda *a: '')('Content-Type') or '')
+            if 'event-stream' in kind:  # asked to stream so the line is not silent while the model thinks
+                got = {'c': '', 'r': ''}
+                _collect(response, protocol, got)
+                if not got['c'].strip():
+                    raise ValueError('The provider returned no answer text. Check the model ID and API protocol.')
+                return {'ok': True, 'text': got['c'], 'model': model, 'reasoning': got['r'], 'finish': got.get('finish', '')}
             result = json.load(response)
         if protocol == 'anthropic':
             text = '\n'.join(b.get('text', '') for b in result.get('content', []) if b.get('type') == 'text')
