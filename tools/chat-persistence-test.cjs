@@ -22,7 +22,7 @@ const ctx={AI:{hist:{},logs:{},pending:new Set(),stops:new Map(),restoring:new M
  return {ok:true,token:'t'}},ai_stream_poll:async()=>{
  if(++polls===1)return {ok:true,r:'Visible reasoning',c:'Partial answer',done:false};await held;return {ok:true,r:'Visible reasoning',c:'Complete answer',done:true};}}}};
 ctx.window=ctx;vm.createContext(ctx);
-for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLine=','// Follow the newest'],['const aiThinkNew=','const aiStatus='],['const aiChatControls=','const rtab='],['const aiBookmarkPage=','const histOf='],['const aiScope=','const aiAsk=']])vm.runInContext(source.slice(source.indexOf(start),source.indexOf(end)),ctx);
+for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLine=','// Follow the newest'],['const aiThinkNew=','const aiStatus='],['const aiChatControls=','const rtab='],['const aiBookmarkPage=','const histOf='],['const AI_STOP=','const aiAsk=']])vm.runInContext(source.slice(source.indexOf(start),source.indexOf(end)),ctx);
 (async()=>{
  const pending=vm.runInContext('aiSend("Explain this")',ctx);
  await new Promise(r=>setTimeout(r,20));
@@ -162,8 +162,8 @@ for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLi
  ctx.pywebview.api.ai_stream=async input=>{
    const messages=JSON.parse(input);
    assert(messages[0].content.includes('Explain only the selected quotation'));
-   assert(messages[0].content.includes('Explain every quotation in plain language'));
-   assert(messages[0].content.includes('Skip em dashes'));
+   assert(messages[0].content.includes('Copy citation excerpts exactly'));
+   assert(messages[0].content.includes('Write naturally and in your own voice'));
    assert(messages.at(-1).content.includes('Chapter 1 conclusion'));
    assert(!messages.at(-1).content.includes('Chapter 1 opening'));
    return {ok:true,token:'passage'};
@@ -422,7 +422,7 @@ for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLi
  ctx.aiPageText=async(_,page)=>{directPages.push(page);return 'Evidence specific to page '+page+'.'};
  ctx.aiLoad=async()=>assert.fail('An explicit PDF page should never load the whole book');
  response='Page 23. [p.23: "Evidence specific to page 23."]';
- await run('aiSend("Start guided reading with the page 23", {mode:"guided",action:"question"})');
+ await run('aiSend("Start guided reading with the PDF page 23", {mode:"guided",action:"question"})');
  assert.deepEqual(directPages,[23]);
  assert.equal(requests.at(-1).length,2);
  assert.deepEqual([...requests.at(-1).at(-1).content.matchAll(/\[p\.(\d+)\]/g)].map(m=>m[1]),['23']);
@@ -430,7 +430,7 @@ for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLi
  response='Page 24. [p.24: "Evidence specific to page 24."]';
  await step();
  assert.deepEqual(directPages,[23,24]);
- await run('aiSend("Explain only page 23", {mode:"guided",action:"question"})');
+ await run('aiSend("Explain only PDF page 23", {mode:"guided",action:"question"})');
  assert.deepEqual(directPages,[23,24,23]);
  assert.equal(requests.at(-1).length,2,'Focused page questions omit unrelated chat history');
  assert.match(requests.at(-1).at(-1).content,/\[p\.23\]/);
@@ -519,7 +519,7 @@ for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLi
  let sent=0;
  const checkRequest=input=>{
    const messages=JSON.parse(input);
-   assert.match(messages[0].content,/Explain every quotation in plain language/);
+   assert.match(messages[0].content,/Copy citation excerpts exactly/);
    if(sent)assert.match(messages.at(-1).content,/Continue exactly where/);
    return sent++;
  };
