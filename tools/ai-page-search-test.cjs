@@ -4,8 +4,8 @@ const html=fs.readFileSync(path.join(__dirname,"..","template","template.html"),
 const code=html.slice(html.indexOf("const aiRanges="),html.indexOf("const aiScope="));
 const nk=s=>s.toLowerCase().replace(/[^a-z0-9]/g,"");
 let lines=[];
-const {aiRanges,aiPageWords,aiPageRewrite,aiSectionName,aiSectionSpan,aiWantsWalk,aiCoverage,aiCoverageLine}=new Function("nk","aiBookmarkPage","aiPageText",
-  code+"return {aiRanges,aiPageWords,aiPageRewrite,aiSectionName,aiSectionSpan,aiWantsWalk,aiCoverage,aiCoverageLine};")(nk,async(d,item)=>item.page,async(d,n)=>lines[n-1]||"");
+const {aiRanges,aiPageWords,aiPageRewrite,aiSectionName,aiSectionSpan,aiWantsWalk,aiCoverage,aiCoverageLine,aiEdge,aiDiagrams}=new Function("nk","aiBookmarkPage","aiPageText",
+  code+"return {aiRanges,aiPageWords,aiPageRewrite,aiSectionName,aiSectionSpan,aiWantsWalk,aiCoverage,aiCoverageLine,aiEdge,aiDiagrams};")(nk,async(d,item)=>item.page,async(d,n)=>lines[n-1]||"");
 
 assert.strictEqual(aiRanges([1,11,12,13,20]),"1, 11–13, 20");
 
@@ -39,7 +39,28 @@ const answer='A [p.1: "first sentence of this section"] B [p.1: "third sentence 
 assert.strictEqual(aiCoverageLine(aiCoverage(book,[1],answer)),"Cited 2 of 4 sentences. Not cited: p.1 s.1, 3.");
 assert.strictEqual(aiCoverageLine(aiCoverage(book,[1],answer,true)),"Cited 2 of 3 sentences. Not cited: p.1 s.3.");
 
+// diagrams: a link is drawn only when its quote and both box names are on the cited page
+const source=["Institutions affect the distribution of power because they create benefits. The distribution of power affects institutions in turn."];
+const good='Institutions -> Distribution of power : affect [p.1: "Institutions affect the distribution of power"]';
+const back='Distribution of power -> Institutions : affects [p.1: "distribution of power affects institutions"]';
+const invented='Institutions -> Economic growth [p.1: "Institutions affect the distribution of power"]';
+const wrongQuote='Institutions -> Benefits [p.1: "these words are not on the page"]';
+const block=list=>["Text.","```diagram",...list,"```","More."].join("\n");
+assert.strictEqual(aiDiagrams(block([good,invented,wrongQuote,back]),source),block([good,back]));
+assert.strictEqual(aiDiagrams(block([good,invented]),source),block([good]),"one proven link is enough, as for a definition");
+assert.strictEqual(aiDiagrams(block([invented,wrongQuote]),source),"Text.\nMore.","no proven link, no diagram");
+assert.strictEqual(aiDiagrams("Text.\n```diagram\n"+good+"\nMore prose.",source),"Text.\nMore prose.","an unclosed block is dropped");
+assert.deepStrictEqual([aiEdge("A -> B -> C"),aiEdge("just words")],[null,null]);
+const e=aiEdge('Holding power <-> ((Political settlement)) : supports [p.1: "x"]');
+assert(e.arrow==="↔"&&e.to.round&&e.to.name==="Political settlement"&&e.label==="supports");
+// the citation checker keeps the block whole
+const part=(from,to)=>html.slice(html.indexOf(from),html.indexOf(to));
+const {aiTrace}=new Function("nk","aiEdge","aiDiagrams",part("const aiTableRule=","const aiCite=")+part("const aiTrace=","window.__aiTrace=")+"return {aiTrace};")(nk,aiEdge,aiDiagrams);
+
 (async()=>{
+  const cited='Both shape each other [p.1: "Institutions affect the distribution of power"].';
+  const checked=await aiTrace("## Heading\n\n```diagram\n"+good+"\n"+back+"\n```\n\n"+cited,{pages:source,k:source.map(nk),text:"[p.1] "+source[0],scope:null,lbl:{}},false,"m",0);
+  assert(checked.includes("```diagram\n"+good+"\n"+back+"\n```")&&checked.startsWith("## Heading"),checked);
   const item=(title,page,items=[])=>({title,page,items});
   const doc={numPages:40,getOutline:async()=>[item("1 Start",1),item("3 Causality",20,[item("3.1 Defining Causality",21),item("3.2 Clarifying",26)]),item("4 Conclusion",33)]};
   assert.deepStrictEqual(await aiSectionSpan(doc,"3.1"),{first:21,last:26});
