@@ -4,8 +4,8 @@ const html=fs.readFileSync(path.join(__dirname,"..","template","template.html"),
 const code=html.slice(html.indexOf("const AI_STOP="),html.indexOf("const aiScope="));
 const nk=s=>s.toLowerCase().replace(/[^a-z0-9]/g,"");
 let lines=[];
-const {aiPick,aiRanges,aiPageWords,aiPageRewrite,aiSectionName,aiSectionSpan}=new Function("nk","aiBookmarkPage","aiPageText",
-  code+"return {aiPick,aiRanges,aiPageWords,aiPageRewrite,aiSectionName,aiSectionSpan};")(nk,async(d,item)=>item.page,async(d,n)=>lines[n-1]||"");
+const {aiPick,aiRanges,aiPageWords,aiPageRewrite,aiSectionName,aiSectionSpan,aiWantsWalk,aiCoverage,aiCoverageLine}=new Function("nk","aiBookmarkPage","aiPageText",
+  code+"return {aiPick,aiRanges,aiPageWords,aiPageRewrite,aiSectionName,aiSectionSpan,aiWantsWalk,aiCoverage,aiCoverageLine};")(nk,async(d,item)=>item.page,async(d,n)=>lines[n-1]||"");
 
 const pages=Array.from({length:20},()=>"general words about the study ".repeat(100));
 pages[11]+=" remittances reduce poverty among households";
@@ -37,6 +37,16 @@ assert.strictEqual(aiSectionName("Read the running example section"),"running ex
 assert.strictEqual(aiSectionName("summarize the conclusion"),"conclusion");
 for(const none of ["What does this section argue?","What is the conclusion about trade?","Which section covers data?"])
   assert.strictEqual(aiSectionName(none),null,none);
+
+// a full walkthrough: asked for by a reading verb, and checked sentence by sentence
+const asked="Explain Political Settlements: Two Levels of Analysis section from PDF pages 20–24";
+assert(aiWantsWalk(asked)&&aiWantsWalk("Can you explain pages 20-24?"));
+for(const no of ["Summarize section 3.1","Explain why rents matter on page 5","What is on PDF page 27?",'Explain this passage from page 2: x'])assert(!aiWantsWalk(no),no);
+assert.strictEqual(aiSectionName("Explain Political Settlements: Two Levels of Analysis section"),"Political Settlements: Two Levels of Analysis");
+const book=["Old section ends with these five words here. The first sentence of this section counts. The second sentence is skipped by the answer. The third sentence is cited in this answer."];
+const answer='A [p.1: "first sentence of this section"] B [p.1: "third sentence is cited in this"]';
+assert.strictEqual(aiCoverageLine(aiCoverage(book,[1],answer)),"Cited 2 of 4 sentences. Not cited: p.1 s.1, 3.");
+assert.strictEqual(aiCoverageLine(aiCoverage(book,[1],answer,true)),"Cited 2 of 3 sentences. Not cited: p.1 s.3.");
 
 (async()=>{
   const item=(title,page,items=[])=>({title,page,items});
