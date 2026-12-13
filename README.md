@@ -30,6 +30,7 @@ Zotero keeps your PDFs and highlights, but it does not draw a graph of how the c
 - Fixed: each PDF is recorded as soon as it is copied, a save from an older screen cannot drop or unfile a reading, and a reading in the Library is never hidden. The import message names every skipped file.
 - In Ask AI, choose a model and its thinking levels open beside it, matching the levels opencode lists. Each model remembers its level.
 - Ask AI answers read as normal paragraphs, without “Author claim:” and “Interpretation:” before sentences.
+- Ask AI reading answers open with what the source is about, use short topic headings, and add a critique or “My reading” verdict only when you ask.
 - The tutorial has 22 steps in English and Indonesian and covers every workspace, including printed page numbers, sub-roles, the Roles graph, the Citations tab and the Word citation pane.
 
 ## Changes in 2.6.5
