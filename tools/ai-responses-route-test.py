@@ -30,8 +30,14 @@ cv_providers.urllib.request.urlopen = fake
 ask = [{'role': 'user', 'content': 'hi'}]
 
 steps = [Reply({'type': 'response.reasoning_summary_text.delta', 'delta': 'weighing'}, {'type': 'response.output_text.delta', 'delta': 'answer'})]
-out = service.chat('p:thinker', ask)
-assert calls == ['responses'] and out['reasoning'] == 'weighing' and out['text'] == 'answer', (calls, out)
+out = {'c': '', 'r': ''}
+service.stream('p:thinker', ask, out)
+assert calls == ['responses'] and out['r'] == 'weighing' and out['c'] == 'answer', (calls, out)
+
+# background reading (parts of a long PDF, citation checks) stays on Chat
+calls.clear()
+steps = [Reply({'choices': [{'delta': {'content': 'notes'}}]})]
+assert service.chat('p:thinker', ask)['text'] == 'notes' and calls == ['chat/completions'], calls
 
 calls.clear()
 steps = [Reply({'choices': [{'delta': {'content': 'plain'}}]})]
@@ -39,5 +45,7 @@ assert service.chat('p:other', ask)['text'] == 'plain' and calls == ['chat/compl
 
 calls.clear()
 steps = [urllib.error.HTTPError('u', 404, 'no', {}, io.BytesIO(b'')), Reply({'choices': [{'delta': {'content': 'plain'}}]})]
-assert service.chat('p:thinker', ask)['text'] == 'plain' and calls == ['responses', 'chat/completions'], calls
+out = {'c': '', 'r': ''}
+service.stream('p:thinker', ask, out)
+assert out['c'] == 'plain' and calls == ['responses', 'chat/completions'], calls
 print('ai-responses-route-test ok')

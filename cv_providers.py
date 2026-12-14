@@ -219,7 +219,7 @@ class Providers:
         msgs = [{'role': m['role'], 'content': str(m['content'])} for m in messages]
         protocol, base = p['protocol'], p['base'].rstrip('/')
         # over Chat a Responses model sends its thinking encrypted, so follow what OpenCode does
-        switched = adapt and protocol == 'chat' and ai_levels.speaks_responses(base, model)
+        switched = adapt and state is not None and protocol == 'chat' and ai_levels.speaks_responses(base, model)  # only the answer on screen
         if switched:
             protocol, base = 'responses', base.removesuffix('/chat/completions')
         if protocol == 'anthropic':

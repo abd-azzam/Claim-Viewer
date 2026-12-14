@@ -36,7 +36,7 @@ Zotero keeps your PDFs and highlights, but it does not draw a graph of how the c
 - Asked to explain a section or page range, Ask AI explains it in page order in plain words, ties the ideas together and shows which sentences it did not cite.
 - Answers can include a flow diagram that follows the order of the argument, and a table for types or comparisons. A diagram is drawn only when every box is backed by its cited PDF page.
 - A simple argument can be drawn left to right. Explanations keep every important argument and side detail, and say each one once.
-- Answers show while they are written, long PDFs are read two parts at a time, and models such as Ember show a summary of their thinking.
+- Answers show while they are written, long PDFs are read faster because each part only gathers short notes, and models such as Ember show a summary of their thinking.
 - Ask AI no longer deletes a paragraph that has no matching quote. It stays, marked “no quote”.
 - The tutorial has 22 steps in English and Indonesian and covers every workspace, including printed page numbers, sub-roles, the Roles graph, the Citations tab and the Word citation pane.
 
