@@ -205,7 +205,8 @@ class Providers:
                           received=lambda: bool(state and (state.get('c') or state.get('r'))),
                           stopped=lambda: bool(state and state.get('stop')))
 
-    def _send(self, ident, messages, state=None):
+    def _send(self, ident, messages, state=None, adapt=True):
+        given = ident
         path = getattr(self, 'path', None)
         level = ai_levels.get(path.parent, 'profile:' + ident) if path else 'default'  # the thinking level chosen for this model
         ident, _, selected = ident.partition(':')
@@ -216,7 +217,11 @@ class Providers:
         model = urllib.parse.unquote(selected) if selected else p['model']
         headers = dict(UA, **{'Content-Type': 'application/json'})
         msgs = [{'role': m['role'], 'content': str(m['content'])} for m in messages]
-        protocol = p['protocol']
+        protocol, base = p['protocol'], p['base'].rstrip('/')
+        # over Chat a Responses model sends its thinking encrypted, so follow what OpenCode does
+        switched = adapt and protocol == 'chat' and ai_levels.speaks_responses(base, model)
+        if switched:
+            protocol, base = 'responses', base.removesuffix('/chat/completions')
         if protocol == 'anthropic':
             endpoint = 'messages'
             headers.update({'x-api-key': key, 'anthropic-version': '2023-06-01'})
@@ -231,7 +236,6 @@ class Providers:
             endpoint = 'chat/completions'
             headers['Authorization'] = 'Bearer ' + key
             body = {'model': model, 'messages': msgs, 'stream': False}
-        base = p['base'].rstrip('/')
         url = base if base.endswith('/' + endpoint) else base + '/' + endpoint
         if base == 'https://opencode.ai/inference/go/openai/v1':
             session = messages[0].get('session') if messages else None
@@ -243,6 +247,9 @@ class Providers:
         try:
             response = urllib.request.urlopen(req, timeout=180)
         except urllib.error.HTTPError as e:
+            if switched and e.code in (400, 404, 405, 415, 422):  # this gateway has no Responses for it
+                e.close()
+                return self._send(given, messages, state, adapt=False)
             endpoint_url = urllib.parse.urlsplit(url)
             if (e.code == 402 and endpoint_url.hostname == 'opencode.ai'
                     and endpoint_url.path.startswith('/inference/')
