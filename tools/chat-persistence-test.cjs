@@ -85,7 +85,7 @@ for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLi
    return {ok:true,text:'Evidence '+pages.join()};
  };
  await vm.runInContext('aiSend("Retry a timed-out PDF request")',ctx);
- assert.deepEqual(groups.map(String).sort(),['1,2','3','3,4','4','5']);  // two parts are read at a time, so the call order varies
+ assert.deepEqual(groups,[[1,2],[3,4],[3],[4],[5]]);
  assert.equal(ctx.AI.hist.A.at(-1).content,'Recovered whole-book answer');
  console.log('PASS: a provider read timeout retries only the failed PDF part in smaller groups');
  id='Book';
@@ -115,13 +115,13 @@ for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLi
  };
  await vm.runInContext('aiSend("Read the whole book")',ctx);
  // two parts are read at a time, so later parts are already done when part 3 fails
- assert.deepEqual(issued,['1,2,3,4','5,6,7,8','9,10,11,12','13,14,15,16','9,10','17,18,19,20','9','21,22,23,24','10','10']);
+ assert.deepEqual(issued,['1,2,3,4','5,6,7,8','9,10,11,12','9,10','9','10','10']);
  const failed=ctx.AI.logs.Book.find(n=>n.textContent.includes('Could not read part 3 of 6'));
  assert.equal(failed.children[0].textContent,'Resume reading');
  blocked=false;
  issued.length=0;
  await failed.children[0].onclick();
- assert.deepEqual(issued,['10','11,12','11,12','11,12','synthesis','synthesis'],'resuming reads only what is unfinished');
+ assert.deepEqual(issued,['10','11,12','11,12','11,12','13,14,15,16','17,18,19,20','21,22,23,24','synthesis','synthesis']);
  assert.deepEqual(sleeps,[5000,10000,5000]);
  assert(!vm.runInContext('aiRateLimited({error:"HTTP 429 insufficient_quota"})',ctx),'Exhausted quota must not be retried');
  assert.equal(ctx.AI.hist.Book.at(-1).content,'Complete book result');
@@ -204,7 +204,7 @@ for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLi
  const long=vm.runInContext('aiSend("Long question")',ctx);
  await new Promise(r=>setImmediate(r));
  assert.equal(elements.aisend.classList.contains('busy'),true);
- assert(elements.ailog.children.some(n=>n.textContent==='Reading the PDF in parts: 1 of 2 done…'));
+ assert(elements.ailog.children.some(n=>n.textContent==='Reading the PDF in parts: 0 of 2 done…'));
  await vm.runInContext('aiSend("Duplicate question")',ctx);
  assert.equal(ctx.AI.hist[id].length,1);
  elements.aiin.value='Draft for the long book';
@@ -215,7 +215,7 @@ for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLi
  elements.aimodel.value='other';
  const short=vm.runInContext('aiSend("Short question")',ctx);
  await new Promise(r=>setImmediate(r));
- assert.deepEqual(started,['long','long','short']);  // both parts of the long PDF are in flight
+ assert.deepEqual(started,['long','short']);
  finishFirst();await long;
  assert.equal(elements.aisend.classList.contains('busy'),true,'Finishing another chat must not unlock this one');
  assert.equal(ctx.AI.hist['Long book'].at(-1).content,'Long result');
