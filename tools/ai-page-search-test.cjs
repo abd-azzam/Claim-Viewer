@@ -4,8 +4,8 @@ const html=fs.readFileSync(path.join(__dirname,"..","template","template.html"),
 const code=html.slice(html.indexOf("const aiRanges="),html.indexOf("const aiScope="));
 const nk=s=>s.toLowerCase().replace(/[^a-z0-9]/g,"");
 let lines=[];
-const {aiRanges,aiPageWords,aiPageRewrite,aiSectionName,aiSectionSpan,aiWantsWalk,aiCoverage,aiCoverageLine,aiEdge,aiFlow,aiDiagrams,aiDraftText}=new Function("nk","aiBookmarkPage","aiPageText",
-  code+"return {aiRanges,aiPageWords,aiPageRewrite,aiSectionName,aiSectionSpan,aiWantsWalk,aiCoverage,aiCoverageLine,aiEdge,aiFlow,aiDiagrams,aiDraftText};")(nk,async(d,item)=>item.page,async(d,n)=>lines[n-1]||"");
+const {aiRanges,aiPageWords,aiPageRewrite,aiSectionName,aiSectionSpan,aiWantsWalk,aiCoverage,aiCoverageLine,aiEdge,aiFlow,aiDiagrams}=new Function("nk","aiBookmarkPage","aiPageText",
+  code+"return {aiRanges,aiPageWords,aiPageRewrite,aiSectionName,aiSectionSpan,aiWantsWalk,aiCoverage,aiCoverageLine,aiEdge,aiFlow,aiDiagrams};")(nk,async(d,item)=>item.page,async(d,n)=>lines[n-1]||"");
 
 assert.strictEqual(aiRanges([1,11,12,13,20]),"1, 11–13, 20");
 
@@ -60,10 +60,6 @@ assert(rows[2].boxes[0].round&&rows[2].boxes[0].name==="Partial enforcement");
 assert.strictEqual(aiFlow([resist,costs,"<->"]),null,"a loop arrow needs a box after it");
 assert.strictEqual(aiFlow(['A -> B : causes [p.1: "x"]','B -> C [p.1: "y"]']),null,"the old link format is not a flow");
 assert(aiEdge('A -> B : causes [p.1: "x"]'),"but saved chats can still draw it");
-// the draft shown while writing hides what is unchecked or unfinished
-assert.strictEqual(aiDraftText('## Why\nOrder matters [p.20: "order"].\n```diagram\nA box [p.1: "x"]'),"## Why\nOrder matters .");
-assert.strictEqual(aiDraftText("Power lasts [p.2: \"half a quo"),"Power lasts");
-assert.strictEqual(aiDraftText("Done.\n[[close-reading:synthesis-ready]]\nMore [p"),"Done.\n\nMore");
 // the citation checker keeps the block whole
 const part=(from,to)=>html.slice(html.indexOf(from),html.indexOf(to));
 const {aiTrace}=new Function("nk","aiEdge","aiDiagrams",part("const aiTableRule=","const aiCite=")+part("const aiTrace=","window.__aiTrace=")+"return {aiTrace};")(nk,aiEdge,aiDiagrams);

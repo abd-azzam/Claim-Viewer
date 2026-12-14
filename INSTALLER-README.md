@@ -38,7 +38,7 @@ The installer includes an empty library, offline PDF assets, the app and Word co
 - Asked to explain a section or page range, Ask AI explains it in page order in plain words, ties the ideas together and shows which sentences it did not cite.
 - Answers can include a flow diagram that follows the order of the argument, and a table for types or comparisons. A diagram is drawn only when every box is backed by its cited PDF page.
 - A simple argument can be drawn left to right. Explanations keep every important argument and side detail, and say each one once.
-- Answers show while they are written, long PDFs are read two parts at a time with short notes, a part that fails is retried on its own, and models such as Ember show a summary of their thinking.
+- A second try now says “Retrying the process” on the progress line.
 - Ask AI no longer deletes a paragraph that has no matching quote. It stays, marked “no quote”.
 - The tutorial has 22 steps in English and Indonesian and covers every workspace, including printed page numbers, sub-roles, the Roles graph, the Citations tab and the Word citation pane.
 
