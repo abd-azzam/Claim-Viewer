@@ -34,7 +34,7 @@ Zotero keeps your PDFs and highlights, but it does not draw a graph of how the c
 - A dropped connection to the AI provider is retried once, answers stream so the line stays busy during long thinking, and a part that still fails is split smaller.
 - Ask AI reads only what you ask for: a named section or page range, and otherwise the whole PDF. It asks whether “page 77” is the printed page or the PDF page, and it writes more naturally.
 - Asked to explain a section or page range, Ask AI explains it in page order in plain words, ties the ideas together and shows which sentences it did not cite.
-- Answers can include a flow diagram that follows the order of the argument, and a table for types or comparisons. A diagram is drawn only when every box is backed by its cited PDF page.
+- Answers can include a flow diagram that follows the order of the argument, and a table for types or comparisons. A diagram needs at least two boxes backed by their cited PDF page, and marks any other box “no quote”.
 - A simple argument can be drawn left to right. Explanations keep every important argument and side detail, and say each one once.
 - A second try now says “Retrying the process” on the progress line.
 - A question about how one thing affects another is answered as one linked chain of causes, drawn from the whole text.
