@@ -7,7 +7,7 @@ class Element{
  replaceChildren(...nodes){for(const n of this.children){n.parent=null;n.isConnected=false;}this.children=[];this.append(...nodes);}
  remove(){if(this.parent)this.parent.children=this.parent.children.filter(n=>n!==this);this.parent=null;this.isConnected=false;}
  setAttribute(){}
- querySelector(sel){if(sel==='.aithink')return this.children.find(n=>n.className==='aithink');if(sel==='summary')return this.children[0];if(sel==='summary span')return this.children[0]?.children[0]?.children[0];return null;}
+ querySelector(sel){if(sel==='.aidraft')return this.children.find(n=>n.className==='aidraft');if(sel==='.aithink')return this.children.find(n=>n.className==='aithink');if(sel==='summary')return this.children[0];if(sel==='summary span')return this.children[0]?.children[0]?.children[0];return null;}
 }
 const elements={ailog:new Element(),aisend:new Element(),aiin:{value:''},aimodel:{options:[{value:'mock'},{value:'other'}],value:'mock'}};elements.ailog.isConnected=true;
 let id='A',release;const held=new Promise(r=>release=r);let polls=0;
@@ -27,7 +27,9 @@ for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLi
  const pending=vm.runInContext('aiSend("Explain this")',ctx);
  await new Promise(r=>setTimeout(r,20));
  const live=ctx.AI.logs.A.find(n=>n.className==='aim bot'&&!n._removed);
- assert(!live.children.some(n=>n.textContent==='Partial answer'),'Draft must wait for evidence checks');
+ const draft=live.children.find(n=>n.className==='aidraft');
+ assert.equal(draft?.answer,'Partial answer','the answer shows while it is written');
+ assert.match(draft.children[0].textContent,/not checked/,'and says it is unchecked');
  assert.equal(ctx.AI.hist.A[0].content,'Explain this','Question must be saved immediately');
  id='B';await vm.runInContext('aiLogSync()',ctx);assert.equal(elements.ailog.children.length,0);
  id='A';await vm.runInContext('aiLogSync()',ctx);assert(elements.ailog.children.includes(live),'Switching back must restore same live reply');
@@ -35,6 +37,7 @@ for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLi
  assert.equal(ctx.AI.hist.A[1].content,'Complete answer','Background reply must be saved to original reading');
  assert.equal(elements.ailog.children.length,0,'Background reply must not appear in another reading');
  id='A';await vm.runInContext('aiLogSync()',ctx);assert.equal(live.answer,'Complete answer');
+ assert(!live.children.some(n=>n.className==='aidraft'),'the draft gives way to the checked answer');
  assert(!elements.ailog.children.some(n=>n.textContent.startsWith('Preparing PDF')),'Removed indicators must stay removed');
  console.log('PASS: live answer, immediate save, tab restoration, background completion and reading isolation');
  const pages=['[p.1] '+ 'x'.repeat(110000),'[p.2] '+ 'y'.repeat(60000)];
@@ -43,16 +46,22 @@ for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLi
  ctx.pywebview.api.ai_chat=async input=>{
    const prompt=JSON.parse(input).at(-1).content;
    calls.push(prompt);
-   if(calls.length===1)return {ok:true,text:'Early finding [p.1: "initial effect"]'};
-   if(calls.length===2)return {ok:true,text:'Late caveat [p.2: "no effect after adjustment"]'};
-   assert(prompt.includes('initial effect')&&prompt.includes('no effect after adjustment'));
-   return {ok:true,text:'The initial effect disappeared after adjustment.'};
+   if(calls.length===1){await new Promise(done=>setTimeout(done,30));return {ok:true,text:'Early finding [p.1: "initial effect"]'}}  // part 1 finishes after part 2
+   return {ok:true,text:'Late caveat [p.2: "no effect after adjustment"]'};
  };
+ const streamed={poll:ctx.pywebview.api.ai_stream_poll};
+ ctx.pywebview.api.ai_stream=async input=>{  // the combined answer is streamed, with the notes in page order
+   const prompt=JSON.parse(input).at(-1).content;calls.push(prompt);
+   assert(prompt.indexOf('initial effect')>=0&&prompt.indexOf('initial effect')<prompt.indexOf('no effect after adjustment'),'notes keep page order');
+   return {ok:true,token:'combined'};
+ };
+ ctx.pywebview.api.ai_stream_poll=async()=>({ok:true,done:true,c:'The initial effect disappeared after adjustment.',finish:'stop'});
  await vm.runInContext('aiSend("Summarize the PDF")',ctx);
  assert.equal(calls.length,3);
  assert(calls[0].includes('[p.1]')&&!calls[0].includes('[p.2]'));
  assert(calls[1].includes('[p.2]'));
- assert.equal(ctx.AI.hist.A.at(-1).content,'The initial effect disappeared after adjustment.');
+ assert(ctx.AI.hist.A.at(-1).content.startsWith('The initial effect disappeared after adjustment.'));
+ ctx.pywebview.api.ai_stream=undefined;ctx.pywebview.api.ai_stream_poll=streamed.poll;  // the next cases answer through ai_chat
  let attempts=0;
  ctx.pywebview.api.ai_chat=async()=>++attempts===1?{ok:true,text:'Partial evidence'}:{ok:false,error:'provider offline'};
  await vm.runInContext('aiSend("Try again")',ctx);
@@ -76,7 +85,7 @@ for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLi
    return {ok:true,text:'Evidence '+pages.join()};
  };
  await vm.runInContext('aiSend("Retry a timed-out PDF request")',ctx);
- assert.deepEqual(groups,[[1,2],[3,4],[3],[4],[5]]);
+ assert.deepEqual(groups.map(String).sort(),['1,2','3','3,4','4','5']);  // two parts are read at a time, so the call order varies
  assert.equal(ctx.AI.hist.A.at(-1).content,'Recovered whole-book answer');
  console.log('PASS: a provider read timeout retries only the failed PDF part in smaller groups');
  id='Book';
@@ -105,13 +114,14 @@ for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLi
    return {ok:true,text:'Notes '+batch};
  };
  await vm.runInContext('aiSend("Read the whole book")',ctx);
- assert.deepEqual(issued,['1,2,3,4','5,6,7,8','9,10,11,12','9,10','9','10','10']);
+ // two parts are read at a time, so later parts are already done when part 3 fails
+ assert.deepEqual(issued,['1,2,3,4','5,6,7,8','9,10,11,12','13,14,15,16','9,10','17,18,19,20','9','21,22,23,24','10','10']);
  const failed=ctx.AI.logs.Book.find(n=>n.textContent.includes('Could not read part 3 of 6'));
  assert.equal(failed.children[0].textContent,'Resume reading');
  blocked=false;
  issued.length=0;
  await failed.children[0].onclick();
- assert.deepEqual(issued,['10','11,12','11,12','11,12','13,14,15,16','17,18,19,20','21,22,23,24','synthesis','synthesis']);
+ assert.deepEqual(issued,['10','11,12','11,12','11,12','synthesis','synthesis'],'resuming reads only what is unfinished');
  assert.deepEqual(sleeps,[5000,10000,5000]);
  assert(!vm.runInContext('aiRateLimited({error:"HTTP 429 insufficient_quota"})',ctx),'Exhausted quota must not be retried');
  assert.equal(ctx.AI.hist.Book.at(-1).content,'Complete book result');
@@ -194,18 +204,18 @@ for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLi
  const long=vm.runInContext('aiSend("Long question")',ctx);
  await new Promise(r=>setImmediate(r));
  assert.equal(elements.aisend.classList.contains('busy'),true);
- assert(elements.ailog.children.some(n=>n.textContent==='Reading part 1 of 2…'));
+ assert(elements.ailog.children.some(n=>n.textContent==='Reading the PDF in parts: 1 of 2 done…'));
  await vm.runInContext('aiSend("Duplicate question")',ctx);
  assert.equal(ctx.AI.hist[id].length,1);
  elements.aiin.value='Draft for the long book';
  id='Short PDF';await vm.runInContext('aiLogSync()',ctx);
  assert.equal(elements.aisend.classList.contains('busy'),false);
  assert.equal(elements.aiin.value,'');
- assert(!elements.ailog.children.some(n=>n.textContent.includes('Reading part')));
+ assert(!elements.ailog.children.some(n=>n.textContent.includes('Reading the PDF in parts')));
  elements.aimodel.value='other';
  const short=vm.runInContext('aiSend("Short question")',ctx);
  await new Promise(r=>setImmediate(r));
- assert.deepEqual(started,['long','short']);
+ assert.deepEqual(started,['long','long','short']);  // both parts of the long PDF are in flight
  finishFirst();await long;
  assert.equal(elements.aisend.classList.contains('busy'),true,'Finishing another chat must not unlock this one');
  assert.equal(ctx.AI.hist['Long book'].at(-1).content,'Long result');
@@ -285,13 +295,15 @@ for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLi
  console.log('PASS: citation repair times out without delaying verified evidence, and marks unsupported details');
  let completeCalls=0;
  ctx.setTimeout=(fn,ms)=>{assert.equal(ms,15000);return setTimeout(fn,100)};
+ let flying=0,peak=0;
  ctx.pywebview.api.ai_chat=async()=>{
-   completeCalls++;
+   completeCalls++;peak=Math.max(peak,++flying);await new Promise(done=>setImmediate(done));flying--;
    return {ok:true,text:'1. [p.2: "The sample included twelve cases."]'};
  };
  const points=Array.from({length:25},(_,i)=>'Detail '+(i+1)+'.').join('\n\n');
  const complete=await trace(points,ctx.pdf,true);
  assert.equal(completeCalls,4,'More complete runs at most four repair batches');
+ assert.equal(peak,2,'two repair batches run at a time');
  assert(complete.includes('Detail 19. [p.2: "The sample included twelve cases."]'));
  assert(complete.includes('Detail 25. *(no quote)*'),'beyond the repair budget a point stays, marked');
  console.log('PASS: More complete repairs later details within its request budget');
