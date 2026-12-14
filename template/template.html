@@ -529,6 +529,11 @@ body.rtai section{overflow:hidden;min-height:0}
 .ailevel{display:flex;justify-content:center;align-items:stretch;gap:10px;width:100%}
 .aisteps .ainode{flex:0 1 24em;min-width:0;max-width:100%;overflow-wrap:anywhere}
 .aiarrow{font-size:1.4em;line-height:1.1;color:var(--ink)}
+.aianswer .aiwide{padding:0 8px}
+.aianswer .aisteps.aiacross{flex-direction:row;gap:4px}
+.aiacross .ailevel{flex:1 1 0;flex-direction:column;justify-content:center;width:auto;min-width:0;gap:8px}
+.aiacross .ailevel>.ainode{flex:0 0 auto;padding:5px 5px;font-size:.92em;overflow-wrap:break-word}
+.aiacross>.aiarrow{transform:rotate(-90deg)}
 .ailink{display:flex;flex-direction:column;align-items:center;max-width:9em;line-height:1.25;text-align:center;color:var(--mute)}
 .ailink b{font-size:1.3em;color:var(--ink)}
 .ailink small{font-size:.82em}
@@ -4448,13 +4453,16 @@ const aiCite=(box,txt,D)=>{
     }
     parent.append(figure);
   };
-  const flowchart=(parent,rows)=>{
+  const flowchart=(parent,rows,across)=>{
     const make=(tag,cls,text="")=>{const e=document.createElement(tag);e.className=cls;e.textContent=text;return e};
-    const figure=make("figure","aiflow aisteps");
+    const figure=make("figure","aiflow aiwide"),track=make("div","aisteps");
+    figure.append(track);
+    // left to right only while each box has room, so it follows the panel as you resize it
+    if(across&&rows.length<=3&&rows.every(r=>r.boxes.length===1)&&window.ResizeObserver)new ResizeObserver(([e])=>track.classList.toggle("aiacross",e.contentRect.width>=rows.length*112)).observe(figure);
     for(const row of rows){
       if(row.link){
         const arrow=make("span","aiarrow",row.link);arrow.setAttribute("role","img");
-        arrow.setAttribute("aria-label",row.link==="\u2195"?"shape each other":"leads to");figure.append(arrow);
+        arrow.setAttribute("aria-label",row.link==="\u2195"?"shape each other":"leads to");track.append(arrow);
       }
       const level=make("div","ailevel");
       for(const b of row.boxes){
@@ -4462,7 +4470,7 @@ const aiCite=(box,txt,D)=>{
         citePages(box,new Map(b.marks.map(([n,q])=>[page(n),q]).filter(([pg])=>pg)));
         level.append(box);
       }
-      figure.append(level);
+      track.append(level);
     }
     parent.append(figure);
   };
@@ -4535,7 +4543,7 @@ const aiCite=(box,txt,D)=>{
         if(i<lines.length)i++;
         const edges=/^ {0,3}[`~]{3,}\s*diagram\b/i.test(line)?code.filter(s=>s.trim()).map(aiEdge):[];
         const flow=/^ {0,3}[`~]{3,}\s*diagram\b/i.test(line)&&aiFlow(code);
-        if(flow)flowchart(parent,flow);
+        if(flow)flowchart(parent,flow,/\bacross\b/i.test(line));
         else if(edges.length&&edges.every(Boolean))diagram(parent,edges);
         else{
           const pre=document.createElement("pre"),text=document.createElement("code");
@@ -4766,7 +4774,7 @@ const aiSectionSpan=async(doc,name,scanned)=>{
 // "Explain pages 20–24" or "explain the X section": the reader wants all of it, in order.
 const aiWantsWalk=text=>!/^\s*Explain this passage/i.test(text)&&!/\bsummar/i.test(text)&&
   /\b(?:explain|read|walk\s+(?:me\s+)?through|go\s+through|cover|break\s+down|jelaskan)\b(?!\s+(?:what|why|how|whether|if)\b)/i.test(text);
-const AI_WALK=" The reader asked for the whole of this passage, explained in order. This overrides every instruction above about shape and length. Act as a friendly tutor: teach the passage, do not rewrite it. Say everything in your own everyday words. Never copy or lightly reword the sentences of the source; its wording belongs only inside citation markers and in its key terms. Before the details, give the big picture in a few sentences: the question this passage answers, its answer, and how the argument gets there. Then follow the text from first to last without printing the (s.1) numbers. Divide the explanation into several sections by content, one for each main idea or turn in the argument. Give each a short heading that names the idea, such as **Why order matters**. Never use page numbers as headings or inside them, because the citations already show the pages. Under each heading, explain in connected paragraphs of two or three sentences, the way a tutor talks: what it says, why it matters and how one point leads to the next, keeping the order of the text. Use a bullet list only for a true set of parallel items, such as measures, forms or steps, and at most one list in a section. Synthesize as you go: say how each part builds on, limits or explains the one before it. Explain a hard idea with an everyday example or comparison, and say that the example is yours. Explain each figure of the source as a sequence of steps. Skip no point, condition, qualification or example, and do not regroup by topic. Keep it tight: no paragraph longer than three sentences, and no repetition. End with **How it fits together**: connect the ideas across the whole passage into one argument, and say what follows from it. Do not just list the parts again. If the request names a section, start at its heading and stop before the next heading, even inside the given pages. Put a citation marker after each sentence or bullet that states something from the document, with an excerpt of 6 to 12 words. A sentence that explains two source sentences takes both markers.";
+const AI_WALK=" The reader asked for the whole of this passage, explained in order. This overrides every instruction above about shape and length. Act as a friendly tutor: teach the passage, do not rewrite it. Say everything in your own everyday words. Never copy or lightly reword the sentences of the source; its wording belongs only inside citation markers and in its key terms. Before the details, give the big picture in a few sentences: the question this passage answers, its answer, and how the argument gets there. Then follow the text from first to last without printing the (s.1) numbers. Divide the explanation into several sections by content, one for each main idea or turn in the argument. Give each a short heading that names the idea, such as **Why order matters**. Never use page numbers as headings or inside them, because the citations already show the pages. Under each heading, explain in connected paragraphs of two or three sentences, the way a tutor talks: what it says, why it matters and how one point leads to the next, keeping the order of the text. Use a bullet list only for a true set of parallel items, such as measures, forms or steps, and at most one list in a section. Synthesize as you go: say how each part builds on, limits or explains the one before it. Explain a hard idea with an everyday example or comparison, and say that the example is yours. Explain each figure of the source as a sequence of steps. Do not regroup by topic. Keep it tight: no paragraph longer than three sentences, and no repetition. End with **How it fits together**: connect the ideas across the whole passage into one argument, and say what follows from it. Do not just list the parts again. If the request names a section, start at its heading and stop before the next heading, even inside the given pages. Put a citation marker after each sentence or bullet that states something from the document, with an excerpt of 6 to 12 words. A sentence that explains two source sentences takes both markers.";
 // Which sentences the answer cites, so a skipped one shows. inside: count only between the first and last cited.
 const aiCoverage=(pages,numbers,answer,inside=false)=>{
   const cited=[...answer.matchAll(/\[p\.\s*(\d+)\s*:\s*["\u201c]([\s\S]*?)["\u201d]\s*\]/g)];
@@ -4787,7 +4795,7 @@ const aiCoverageLine=({total,missed})=>{
   return "Cited "+(total-missed.length)+" of "+total+" sentences."+(missed.length?" Not cited: "+[...by].map(([n,list])=>"p."+n+" s."+aiRanges(list)).join("; ")+".":"");
 };
 // Diagrams: the model lists links, one per line, and only links the PDF can back are drawn.
-const AI_DIAGRAM=" Tables and diagrams: use one only where it fits the text, and put it after the paragraph it sums up. Use a table when, and only when, the text names types, kinds, levels or categories, or contrasts two or more things on the same features: one row for each, columns for the features the text itself uses, and a citation marker in every row. Use a flow diagram when the text describes a sequence, a mechanism or a two-way loop, and none under 'My reading'. A plain definition needs neither. Write a flow diagram as a fenced block that opens with ```diagram and closes with ```. Put one box on each line, top to bottom, in the order the argument of the author moves: an arrow is drawn between the lines and means 'leads to'. Each box is a short statement of at most eight words, made from words on that page, followed by its own citation: Powerful groups resist enforcement [p.23: \"exact excerpt\"]. A line holding only <-> between two boxes means they shape each other. For two results of one step, put both on one line with ' | ' between them. Write ((name)) for an end result. Use two to six boxes, each once, with no arrows of your own, no labels and no links back. Never add a step the text does not state.";
+const AI_DIAGRAM=" Tables and diagrams: use one only where it fits the text, and put it after the paragraph it sums up. Use a table when, and only when, the text names types, kinds, levels or categories, or contrasts two or more things on the same features: one row for each, columns for the features the text itself uses, and a citation marker in every row. Use a flow diagram when the text describes a sequence, a mechanism or a two-way loop, and none under 'My reading'. A plain definition needs neither. Write a flow diagram as a fenced block that closes with ``` and opens with either ```diagram, which draws it top to bottom, or ```diagram across, which draws it left to right. Use across only for a simple, parsimonious argument: one straight line of two or three boxes of five words or fewer, with no branch. Use top to bottom for everything else. Put one box on each line, in the order the argument of the author moves: an arrow is drawn between the lines and means 'leads to'. Each box is a short statement of at most eight words, made from words on that page, followed by its own citation: Powerful groups resist enforcement [p.23: \"exact excerpt\"]. A line holding only <-> between two boxes means they shape each other. For two results of one step, put both on one line with ' | ' between them. Write ((name)) for an end result. Use two to six boxes, each once, with no arrows of your own, no labels and no links back. Never add a step the text does not state.";
 const aiEdge=line=>{
   const marker=/\[p\.\s*(\d+)\s*:\s*["\u201c]([^\r\n]+?)["\u201d]\s*\]/g;
   const marks=[...line.matchAll(marker)].map(m=>[+m[1],m[2]]);
@@ -4827,7 +4835,7 @@ const aiProven=(box,pages)=>box.marks.some(([p,quote])=>{
 const aiDiagrams=(text,pages)=>{
   const lines=text.split("\n"),out=[];
   for(let i=0;i<lines.length;i++){
-    if(!/^ {0,3}```\s*diagram\s*$/i.test(lines[i])){out.push(lines[i]);continue}
+    if(!/^ {0,3}```\s*diagram(?:\s+across)?\s*$/i.test(lines[i])){out.push(lines[i]);continue}
     let j=i+1;while(j<lines.length&&!/^ {0,3}```/.test(lines[j]))j++;
     if(j===lines.length){  // never closed: drop its box lines, keep the prose
       while(i+1<lines.length&&(!lines[i+1].trim()||aiBox(lines[i+1])||aiEdge(lines[i+1])||/^\s*<->\s*$/.test(lines[i+1])))i++;
@@ -4835,7 +4843,7 @@ const aiDiagrams=(text,pages)=>{
     }
     const body=lines.slice(i+1,j),rows=aiFlow(body);
     // one unproven box drops the whole flow: joining its neighbours would claim a step the text never states
-    if(rows&&rows.every(row=>row.boxes.every(box=>aiProven(box,pages))))out.push("```diagram",...body,"```");
+    if(rows&&rows.every(row=>row.boxes.every(box=>aiProven(box,pages))))out.push(lines[i].trim(),...body,"```");
     i=j;
   }
   return out.join("\n");
@@ -4919,7 +4927,7 @@ const aiFlowSync=()=>{
   notes.hidden=!(last&&(mode==="autonomous"||last.flow.action==="synthesis"));
 };
 const aiFlowPrompt=(flow,kind,mapRange)=>{
-  const common=`You are running Close Reading for a ${kind}. Follow the workflow stage specified below. Keep the authors' terms and qualifications. Use headings that name the idea or step of the argument, never a page number. Put a citation marker after every sentence that states something from the document, definitions included. Write connected prose, never a label list: do not start sentences with tags such as "Author claim:" or "Interpretation:", even if earlier answers in this chat did. State ideas directly, and name the authors only to separate their view from another. Add your own reading only where it says something the text does not, and mark it briefly ("My reading:"); never restate a claim as its interpretation. Open with a short paragraph that says what the source or unit is about and its central claim. Group the rest under short plain headings by topic. When a technical term first appears, define it right there in a sentence of its own that begins 'The term X means', with X replaced by the term. Use a bullet list for parallel items such as measures, groups or steps. Keep the numbers and examples the authors give, and state their own limits. Add no critique, evaluation, or list of weaknesses unless this stage or the user's question asks for one; when one is asked for, anchor it to the cited evidence it evaluates. Unless asked, do not end with a "My reading" section or a verdict on strengths and weaknesses. Explain figures, tables, equations and appendices where they support a claim. Use the available captions and text, state when the visual or detail is unavailable, and give a PDF page citation when you can locate it. Use the supplied PDF and do not claim external lookup or visual inspection.`;
+  const common=`You are running Close Reading for a ${kind}. Follow the workflow stage specified below. Keep the authors' terms and qualifications. Use headings that name the idea or step of the argument, never a page number. Put a citation marker after every sentence that states something from the document, definitions included. Write connected prose, never a label list: do not start sentences with tags such as "Author claim:" or "Interpretation:", even if earlier answers in this chat did. State ideas directly, and name the authors only to separate their view from another. Add your own reading only where it says something the text does not, and mark it briefly ("My reading:"); never restate a claim as its interpretation. Open with a short paragraph that says what the source or unit is about and its central claim. Group the rest under short plain headings by topic. When a technical term first appears, define it right there in a sentence of its own that begins 'The term X means', with X replaced by the term. Use a bullet list for parallel items such as measures, groups or steps. Keep the numbers the authors rest their argument on, and state their own limits. Add no critique, evaluation, or list of weaknesses unless this stage or the user's question asks for one; when one is asked for, anchor it to the cited evidence it evaluates. Unless asked, do not end with a "My reading" section or a verdict on strengths and weaknesses. Explain figures, tables, equations and appendices where they support a claim. Use the available captions and text, state when the visual or detail is unavailable, and give a PDF page citation when you can locate it. Use the supplied PDF and do not claim external lookup or visual inspection.`;
   const map=mapRange
     ?"Pass 1, map only PDF pages "+mapRange.join(" through ")+". Name the supplied span and organize the map around the topics, arguments, and evidence actually found on these pages."
     :kind==="paper"
@@ -5063,6 +5071,7 @@ const aiSend=async (text,flow=null)=>{text=String(text||"").trim();if(!text)retu
     else if(!flow&&!walk)sys+=" For a substantial question, go deep: group the answer under short topic headings, and for each point give the finding, its citation, and then why it matters. Connect the points and say where the evidence agrees or disagrees. For a simple question, answer in a few sentences. Add your own interpretation or critique only when the question asks for it, under the final heading **My reading**. In that section, explain what follows from evidence already cited above. Make clear that it is your inference and introduce no new factual claims or quotations. Write body text for every heading.";
     if(flow&&!walk)sys+=aiFlowPrompt(flow,kind,mapRange);
     if(walk)sys+=AI_WALK;
+    sys+=" When you explain a text, catch every important argument: each claim, the reasons for it, the conditions and limits the author sets, and the evidence it rests on. No paragraph loses its argument. Be parsimonious: say each argument once, in as few words as it needs, and merge sentences that repeat one another. Keep every important side detail, such as a number, an exception, a named case, a comparison, a cited study or an example that shows how an argument works. Leave out only detail that changes nothing in the argument.";
     sys+=AI_DIAGRAM;
     if(mapBook)sys+=" Build an overview from the sampled text, table of contents and PDF bookmarks. Identify which parts the map can establish from those sources. Use bookmarks to locate headings and page boundaries, and quote only the supplied excerpts. Leave chapter arguments that the sample cannot establish for Guided reading.";
     if(startAtPage)sys+=" Start the guided reading directly at PDF page "+page+". Use the page selected in the request as the starting point.";
