@@ -23,26 +23,11 @@ def catalog():
         try:  # only model ids and level names are read; nothing else from opencode is kept or logged
             out = subprocess.run([exe, "api", "get", "/api/model"], capture_output=True, timeout=45,
                                  cwd=tempfile.gettempdir(), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
-            models = json.loads(out.decode("utf-8"))["data"]
-            _RESPONSES.update((m.get("providerID"), m.get("id")) for m in models
-                              if str(m.get("package") or "").endswith("/responses"))
             _CATALOG = {(m.get("providerID"), m.get("id")): [v["id"] for v in m.get("variants") or [] if v.get("id")]
-                        for m in models}
+                        for m in json.loads(out.decode("utf-8"))["data"]}
         except (OSError, ValueError, KeyError, subprocess.SubprocessError):
             return {}  # try again next time
     return _CATALOG
-
-
-_RESPONSES = set()
-
-
-def speaks_responses(base, model):
-    """True when OpenCode itself talks to this model through the Responses API."""
-    pid = provider_id(base)
-    if pid not in ("opencode", "opencode-go"):
-        return False
-    catalog()
-    return (pid, model) in _RESPONSES
 
 
 def provider_id(base):

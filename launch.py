@@ -1189,7 +1189,8 @@ class Api:
                                 st["c"] += d["content"]
 
             try:
-                with_retry(once, received=lambda: bool(st["c"] or st["r"]), stopped=lambda: bool(st.get("stop")))
+                with_retry(once, received=lambda: bool(st["c"] or st["r"]), stopped=lambda: bool(st.get("stop")),
+                           on_retry=lambda: st.update(retry=True))
             except urllib.error.HTTPError as e:
                 try:
                     msg = json.loads(e.read().decode("utf-8")).get("error", {}).get("message") or str(e)
@@ -1225,7 +1226,7 @@ class Api:
         done = st["done"]
         return {"ok": True, "r": st["r"][-40000:], "c": st["c"] if done else st["c"][-40000:],
                 "done": done, "error": st["error"], "model": st["model"],
-                "finish": st.get("finish", "")}
+                "finish": st.get("finish", ""), "retry": bool(st.get("retry"))}
 
     def state_put(self, key, value):
         """The page mirrors its localStorage keys here after every save, so a full browser cache

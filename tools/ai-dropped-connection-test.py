@@ -69,4 +69,9 @@ try:
 except urllib.error.HTTPError:
     pass
 assert len(calls) == 1
+# the reader is told when the request is sent a second time
+state = {'c': '', 'r': ''}
+calls = script(reset, sse(word))
+service.stream('p', ask, state)
+assert state['retry'] is True and state['c'] == 'answer' and len(calls) == 2, state
 print('ai-dropped-connection-test ok')
