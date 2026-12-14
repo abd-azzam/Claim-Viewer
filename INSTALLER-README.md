@@ -37,6 +37,7 @@ The installer includes an empty library, offline PDF assets, the app and Word co
 - Ask AI reads only what you ask for: a named section or page range, and otherwise the whole PDF. It asks whether “page 77” is the printed page or the PDF page, and it writes more naturally.
 - Asked to explain a section or page range, Ask AI explains it in page order in plain words, ties the ideas together and shows which sentences it did not cite.
 - Answers can include a flow diagram that follows the order of the argument, and a table for types or comparisons. A diagram is drawn only when every box is backed by its cited PDF page.
+- A simple argument can be drawn left to right. Explanations keep every important argument and side detail, and say each one once.
 - Ask AI no longer deletes a paragraph that has no matching quote. It stays, marked “no quote”.
 - The tutorial has 22 steps in English and Indonesian and covers every workspace, including printed page numbers, sub-roles, the Roles graph, the Citations tab and the Word citation pane.
 

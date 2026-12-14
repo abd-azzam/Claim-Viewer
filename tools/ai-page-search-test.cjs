@@ -49,6 +49,8 @@ const conflict=box("Conflict imposes transition costs","Conflict imposes transit
 const invented=box("Economic growth collapses","Resistance raises enforcement costs");
 const block=list=>["Text.","```diagram",...list,"```","More."].join("\n");
 assert.strictEqual(aiDiagrams(block([resist,costs,partial]),source),block([resist,costs,partial]));
+const across=["```diagram across",resist,costs,"```"].join("\n");
+assert.strictEqual(aiDiagrams(across,source),across,"a left-to-right flow keeps its direction");
 assert.strictEqual(aiDiagrams(block([resist,invented,partial]),source),"Text.\nMore.","one unproven box drops the flow, never joins its neighbours");
 assert.strictEqual(aiDiagrams(block([resist]),source),"Text.\nMore.","one box is not a flow");
 assert.strictEqual(aiDiagrams("Text.\n```diagram\n"+resist+"\nMore prose.",source),"Text.\nMore prose.","an unclosed block is dropped");
