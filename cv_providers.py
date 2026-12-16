@@ -29,6 +29,7 @@ def _catalog_urls(provider, base):
 
 
 DROPPED = (ConnectionResetError, ConnectionAbortedError, http.client.RemoteDisconnected, http.client.IncompleteRead)
+CHAT_OUTPUT_TOKENS = 65536  # the OpenCode Go and DeepSeek gateways share this cap between reasoning and answer
 
 
 def dropped(error):
@@ -134,7 +135,8 @@ class Providers:
         data.pop(ident, None)
         self.write(str(self.path), json.dumps(data, indent=2))
 
-    def models(self, text):
+    def catalog(self, text):
+        """Return [(model id, display name)] from the provider catalog. The name falls back to the id."""
         p = json.loads(text)
         old = self.read().get(p.get('id'), {})
         # A stored credential must never follow a provider or endpoint change.
@@ -157,10 +159,19 @@ class Providers:
             try:
                 with urllib.request.urlopen(urllib.request.Request(endpoint, headers=headers), timeout=20) as response:
                     result = json.load(response)
-                ids = list(dict.fromkeys(m['id'] for m in result.get('data', [])
-                                         if isinstance(m, dict) and isinstance(m.get('id'), str)))
-                if ids:
-                    return ids
+                rows = []
+                for m in result.get('data', []):
+                    if not (isinstance(m, dict) and isinstance(m.get('id'), str)):
+                        continue
+                    name = m.get('name') if isinstance(m.get('name'), str) and m.get('name').strip() else m.get('display_name')
+                    if not isinstance(name, str) or not name.strip():
+                        name = m['id']
+                    rows.append((m['id'], name.strip()))
+                unique = {}
+                for mid, name in rows:
+                    unique.setdefault(mid, name)
+                if unique:
+                    return list(unique.items())
             except urllib.error.HTTPError as e:
                 last = e
                 try:
@@ -177,25 +188,30 @@ class Providers:
             raise ValueError('HTTP %s' % last.code)
         raise last if last else ValueError('the provider listed no models')
 
+    def models(self, text):
+        return [mid for mid, _ in self.catalog(text)]
+
     def choices(self):
         choices, labels, errors = [], {}, []
         for p in self.list():
-            models = [p['model']]
+            catalog = []
             if p.get('all_models'):
                 cached = self.catalogs.get(p['id'])
                 try:
                     if not cached or time.monotonic() - cached[0] > 300:
-                        cached = (time.monotonic(), self.models(json.dumps(p)))
+                        cached = (time.monotonic(), self.catalog(json.dumps(p)))
                         self.catalogs[p['id']] = cached
-                    models = list(dict.fromkeys(models + cached[1]))
+                    catalog = cached[1]
                 except Exception as e:
                     errors.append(p['name'] + ': model list unavailable (' + str(e)[:140] + '); saved model remains available.')
                     if cached:
-                        models = list(dict.fromkeys(models + cached[1]))
+                        catalog = cached[1]
+            names = dict(catalog)
+            models = list(dict.fromkeys([p['model']] + [mid for mid, _ in catalog]))
             for model in models:
                 ident = 'profile:' + p['id'] + (':' + urllib.parse.quote(model, safe='') if model != p['model'] else '')
                 choices.append(ident)
-                labels[ident] = p['name'] + ' / ' + model
+                labels[ident] = p['name'] + ' / ' + (names.get(model) or model)
         return choices, labels, errors
 
     def stream(self, ident, messages, state):
@@ -239,6 +255,9 @@ class Providers:
             session = messages[0].get('session') if messages else None
             conversation = uuid.uuid5(uuid.NAMESPACE_URL, ident + ':' + session) if session else uuid.uuid4()
             headers.update({'User-Agent': 'ClaimViewer', 'x-opencode-session': 'ses_' + conversation.hex})
+        if protocol == 'chat' and (base == 'https://opencode.ai/inference/go/openai/v1'
+                                   or urllib.parse.urlsplit(base).hostname == 'api.deepseek.com'):
+            body['max_tokens'] = CHAT_OUTPUT_TOKENS
         body['stream'] = True
         ai_levels.apply(body, protocol, base, level)
         req = urllib.request.Request(url, data=json.dumps(body).encode(), headers=headers)

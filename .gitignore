@@ -52,3 +52,6 @@ word/verification.txt
 tools/*.log
 tools/*-result*.json
 tools/*.txt
+
+# bundled OCR binaries: copied from the app folder before a build, not committed
+/ocr/

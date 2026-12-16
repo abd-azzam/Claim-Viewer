@@ -46,6 +46,7 @@ Source: "dist\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "release\prerequisites\MicrosoftEdgeWebview2Setup.exe"; Flags: dontcopy
 ; pdf.js and pdf-lib, so the viewer works offline. Replaced on every upgrade.
 Source: "dist\lib\*"; DestDir: "{app}\lib"; Flags: ignoreversion
+Source: "dist\ocr\*"; DestDir: "{app}\ocr"; Flags: ignoreversion recursesubdirs
 Source: "dist\word\*"; DestDir: "{app}\word"; Flags: ignoreversion recursesubdirs
 Source: "dist\tools\*"; DestDir: "{app}\tools"; Flags: ignoreversion
 Source: "dist\template\template.html"; DestDir: "{app}\template"; Flags: ignoreversion

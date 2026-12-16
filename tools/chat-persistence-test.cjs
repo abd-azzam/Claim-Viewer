@@ -50,6 +50,7 @@ for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLi
  id='A';await vm.runInContext('aiLogSync()',ctx);
  assert(!elements.ailog.children.some(n=>n.textContent.startsWith('Preparing PDF')),'Removed indicators must stay removed');
  console.log('PASS: live answer, immediate save, tab restoration, background completion and reading isolation');
+ ctx.pywebview.api.ai_stream=undefined;
  const pages=['[p.1] '+ 'x'.repeat(110000),'[p.2] '+ 'y'.repeat(60000)];
  ctx.aiLoad=async()=>({text:pages.join('\n'),pages});
  let calls=[];
@@ -89,11 +90,11 @@ for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLi
    return {ok:true,text:'Evidence '+pages.join()};
  };
  await vm.runInContext('aiSend("Retry a timed-out PDF request")',ctx);
- assert.deepEqual(groups,[[1,2],[3,4],[3],[4],[5]]);
+ assert.deepEqual(groups,[[1,2],[3,4],[5],[3],[4]]);
  assert.equal(ctx.AI.hist.A.at(-1).content,'Recovered whole-book answer');
  console.log('PASS: a provider read timeout retries only the failed PDF part in smaller groups');
  id='Book';
- const bookBatches=Array.from({length:24},(_,index)=>'[p.'+(index+1)+'] '+'x'.repeat(10000));
+ const bookBatches=Array.from({length:24},(_,index)=>'[p.'+(index+1)+'] '+'x'.repeat(20000));
  ctx.aiLoad=async()=>({text:bookBatches.join('\n'),pages:bookBatches});
  const issued=[];
  const sleeps=[];
@@ -118,13 +119,16 @@ for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLi
    return {ok:true,text:'Notes '+batch};
  };
  await vm.runInContext('aiSend("Read the whole book")',ctx);
- assert.deepEqual(issued,['1,2,3,4','5,6,7,8','9,10,11,12','9,10','9','10','10']);
+ assert(issued.includes('9,10,11,12')&&issued.includes('9,10')&&issued.includes('9')&&issued.filter(x=>x==='10').length===2);
  const failed=ctx.AI.logs.Book.find(n=>n.textContent.includes('Could not read part 3 of 6'));
  assert.equal(failed.children[0].textContent,'Resume reading');
  blocked=false;
  issued.length=0;
  await failed.children[0].onclick();
- assert.deepEqual(issued,['10','11,12','11,12','11,12','13,14,15,16','17,18,19,20','21,22,23,24','synthesis','synthesis']);
+ for(const doneBatch of ['1,2,3,4','5,6,7,8','9','13,14,15,16','17,18,19,20','21,22,23,24']){
+  assert(!issued.includes(doneBatch),'Resume must skip completed batch '+doneBatch);
+ }
+ assert(issued.includes('10')&&issued.includes('11,12')&&issued.slice(-2).every(x=>x==='synthesis'));
  assert.deepEqual(sleeps,[5000,10000,5000]);
  assert(!vm.runInContext('aiRateLimited({error:"HTTP 429 insufficient_quota"})',ctx),'Exhausted quota must not be retried');
  assert.equal(ctx.AI.hist.Book.at(-1).content,'Complete book result');
@@ -134,6 +138,69 @@ for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLi
  delete ctx.AI.hist.Book;delete ctx.AI.logs.Book;
  id='A';
  console.log('PASS: book batches shrink after repeated timeouts, resume from saved evidence, and back off on HTTP 429');
+ const savedPoll=ctx.pywebview.api.ai_stream_poll;
+ ctx.aiLoad=async()=>({text:pages.join('\n'),pages});
+ const partReplies=['Evidence one.','Evidence two.','The final answer.'];
+ const reasonings=['Reasoning one','Reasoning two','Reasoning answer'];
+ const seenDone=new Set();let streams=0,pollChecks=0;
+ const liveThinking=()=>ctx.AI.logs.A.filter(n=>n.className==='aim bot').at(-1)?.children.find(n=>n.className==='aithink');
+ ctx.pywebview.api.ai_stream=async input=>{
+   const prompt=JSON.parse(input).at(-1).content;
+   assert(liveThinking()&&!liveThinking()._done,'A long PDF must show thinking while its parts run');
+   if(streams===2)assert(prompt.includes('Evidence one.')&&prompt.includes('Evidence two.'));
+   return {ok:true,token:String(streams++)};
+ };
+ ctx.pywebview.api.ai_stream_poll=async token=>{
+   const n=+token;
+   if(!seenDone.has(n)){seenDone.add(n);return {ok:true,r:reasonings[n],done:false}}
+   assert.equal(liveThinking()._pre.textContent,reasonings[n]);
+   pollChecks++;
+   return {ok:true,r:reasonings[n],c:partReplies[n],done:true,finish:'stop'};
+ };
+ await vm.runInContext('aiSend("Summarize the PDF")',ctx);
+ assert.equal(streams,3,'The two part reads and the synthesis must each stream');
+ assert.equal(pollChecks,3);
+ assert.equal(ctx.AI.hist.A.at(-1).content,'The final answer.');
+ const think=liveThinking();
+ assert(think&&think._done&&think._pre.textContent==='Reasoning answer');
+ assert.match(think._lab.textContent,/^Thinking · \d+s$/);
+ ctx.pywebview.api.ai_stream=undefined;
+ ctx.pywebview.api.ai_stream_poll=savedPoll;
+ console.log('PASS: long PDF parts stream their thinking and keep the final reasoning');
+ const savedChat=ctx.pywebview.api.ai_chat;
+ ctx.aiLoad=async()=>({text:'[p.1] A passage.',pages:['A passage.']});
+ ctx.pywebview.api.ai_stream=async()=>({ok:true,token:'err'});
+ ctx.pywebview.api.ai_stream_poll=async()=>({ok:false,error:'provider refused',r:'Reasoning before the error'});
+ ctx.pywebview.api.ai_chat=async()=>{assert.fail('A terminal stream error must not call the fallback')};
+ await vm.runInContext('aiSend("Explain this")',ctx);
+ const failedBox=ctx.AI.logs.A.filter(n=>n.className==='aim bot').at(-1);
+ assert(failedBox&&failedBox.children.some(n=>n.className==='aithink'),'A failed stream must keep its thinking');
+ const failedThink=failedBox.children.find(n=>n.className==='aithink');
+ assert(failedThink._done&&failedThink._pre.textContent==='Reasoning before the error');
+ assert.equal(ctx.AI.hist.A.at(-1).role,'user','A failed answer must not be saved');
+ assert(ctx.AI.logs.A.some(n=>n.className==='aim err'&&n.textContent.includes('provider refused')));
+ ctx.pywebview.api.ai_stream=undefined;
+ ctx.pywebview.api.ai_stream_poll=savedPoll;
+ ctx.pywebview.api.ai_chat=savedChat;
+ console.log('PASS: a stream that fails after reasoning keeps the thinking beside the error');
+ const savedTrace=ctx.aiTrace;
+ ctx.aiLoad=async()=>({text:'[p.1] A passage.',pages:['A passage.']});
+ ctx.pywebview.api.ai_stream=async()=>({ok:true,token:'empty'});
+ ctx.pywebview.api.ai_stream_poll=async()=>({ok:true,done:true,r:'Reasoning with no surviving answer',c:'An answer.',finish:'stop'});
+ ctx.pywebview.api.ai_chat=async()=>{assert.fail('A streamed answer must not call the fallback')};
+ ctx.aiTrace=async()=>'';
+ await vm.runInContext('aiSend("Explain this")',ctx);
+ const emptyBox=ctx.AI.logs.A.filter(n=>n.className==='aim bot').at(-1);
+ assert(emptyBox&&emptyBox.children.some(n=>n.className==='aithink'),'An answer dropped for missing support keeps its thinking');
+ const emptyThink=emptyBox.children.find(n=>n.className==='aithink');
+ assert(emptyThink._done&&emptyThink._pre.textContent==='Reasoning with no surviving answer');
+ assert.equal(ctx.AI.hist.A.at(-1).role,'user','A dropped answer must not be saved');
+ assert(ctx.AI.logs.A.some(n=>n.className==='aim sys'&&n.textContent.includes('No source-backed answer found')));
+ ctx.pywebview.api.ai_stream=undefined;
+ ctx.pywebview.api.ai_stream_poll=savedPoll;
+ ctx.pywebview.api.ai_chat=savedChat;
+ ctx.aiTrace=savedTrace;
+ console.log('PASS: an answer dropped for missing support keeps its thinking');
  const book=['Chapter 1 opening','Chapter 1 conclusion','Chapter 2 opening','Chapter 3 opening'];
  const outline=[{title:'Chapter 1: Introduction',dest:[0]},{title:'Chapter 2: Methods',dest:[2]}];
  ctx.aiDoc=async()=>({numPages:book.length,getOutline:async()=>outline,destroy:async()=>{}});
@@ -218,7 +285,7 @@ for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLi
  elements.aimodel.value='other';
  const short=vm.runInContext('aiSend("Short question")',ctx);
  await new Promise(r=>setImmediate(r));
- assert.deepEqual(started,['long','short']);
+ assert.deepEqual(started,['long','long','short']);
  finishFirst();await long;
  assert.equal(elements.aisend.classList.contains('busy'),true,'Finishing another chat must not unlock this one');
  assert.equal(ctx.AI.hist['Long book'].at(-1).content,'Long result');
@@ -560,4 +627,158 @@ for(const [start,end] of [['const aiCleanOcr=','const aiPageText='],['const aiLi
  assert.equal(Object.keys(saved).length,401);
  assert.equal(saved[0].length,4001);
  console.log('PASS: streamed and one-shot replies continue past the old limit and long chat histories stay saved');
+
+ // Lean partSystem for non-flow chunked reads + bounded parallelism + order preservation + 429 throttle
+ id='Speedups';
+ ctx.pywebview.api.ai_stream=undefined;
+ const sevenPages=Array.from({length:7},(_,i)=>'[p.'+(i+1)+'] '+'z'.repeat(80000));
+ ctx.aiLoad=async()=>({text:sevenPages.join('\n'),pages:sevenPages});
+ const sysPrompts=[];
+ let inFlight=0, maxInFlight=0, synthEvidence='';
+ const delays=[45,35,5,25,15,20,10];
+ ctx.pywebview.api.ai_chat=async input=>{
+  const msgs=JSON.parse(input);
+  const sys=msgs[0].content, user=msgs.at(-1).content;
+  sysPrompts.push({isPart:!user.includes('<evidence>'),sys});
+  if(user.includes('<evidence>')){
+   synthEvidence=user;
+   return {ok:true,text:'Final ordered synthesis.'};
+  }
+  const pg=+user.match(/\[p\.(\d+)\]/)[1];
+  inFlight++;
+  maxInFlight=Math.max(maxInFlight,inFlight);
+  await new Promise(r=>setTimeout(r,delays[pg-1]));
+  inFlight--;
+  return {ok:true,text:'Note '+pg};
+ };
+ await run('aiSend("What causes variation?")');
+ const partSys=sysPrompts.filter(x=>x.isPart), synthSys=sysPrompts.filter(x=>!x.isPart);
+ assert.equal(partSys.length,7);
+ assert.equal(synthSys.length,1);
+ for(const p of partSys){
+  assert.match(p.sys,/Collect source-verified evidence notes/);
+  assert.doesNotMatch(p.sys,/Tables and diagrams|```diagram|Look through the whole text for each of these links/i);
+ }
+ assert.match(synthSys[0].sys,/Look through the whole text for each of these links/);
+ assert.match(synthSys[0].sys,/diagram/i);
+ assert.doesNotMatch(synthSys[0].sys,/at most 30 words|6 to 12 words|go through the list of links once more/i);
+ assert.equal(maxInFlight,5,'Chunked book/article reads must cap concurrency at 5');
+ assert.match(synthEvidence,/Note 1\s+Note 2\s+Note 3\s+Note 4\s+Note 5\s+Note 6\s+Note 7/,'Out-of-order chunks must synthesize in page order');
+
+ // Adaptive throttle to 1 on HTTP 429
+ let hit429=false, sawPost429Dispatch=false, waveDrained=false, postThrottleMax=0, curInFlight=0;
+ ctx.setTimeout=(fn)=>setImmediate(fn);
+ ctx.pywebview.api.ai_chat=async input=>{
+  const user=JSON.parse(input).at(-1).content;
+  if(user.includes('<evidence>'))return {ok:true,text:'Throttled synthesis.'};
+  const pg=+user.match(/\[p\.(\d+)\]/)[1];
+  if(pg===1&&!hit429){hit429=true;return {ok:false,error:'HTTP 429 Too Many Requests'}}
+  curInFlight++;
+  if(waveDrained){sawPost429Dispatch=true;postThrottleMax=Math.max(postThrottleMax,curInFlight)}
+  await new Promise(r=>setImmediate(r));
+  curInFlight--;
+  if(hit429&&curInFlight===0)waveDrained=true;
+  return {ok:true,text:'P'+pg};
+ };
+ await run('aiSend("Check throttle")');
+ ctx.setTimeout=setTimeout;
+ vm.runInContext('aiCooldowns.clear()',ctx);
+ assert(sawPost429Dispatch,'Remaining chunks must still run after wave drains');
+ assert.equal(postThrottleMax,1,'After 429, subsequent chunks must drop to concurrency 1');
+
+ // Conditional (s.N) tags: omitted in aiRead and normal prompts, injected only for walk mode
+ const sentTexts=[], sentSys=[];
+ const walkDoc={numPages:2,getOutline:async()=>null,getPageLabels:async()=>null,destroy:async()=>{},
+  getPage:async n=>({getTextContent:async()=>({items:[{str:n===1?'First sentence. Second sentence.':'Third sentence. Fourth sentence.'}]})})};
+ ctx.aiDoc=async()=>walkDoc;
+ ctx.aiPageText=async(_,n)=>n===1?'First sentence. Second sentence.':'Third sentence. Fourth sentence.';
+ ctx.aiLoad=async()=>vm.runInContext('aiRead("Walk")',ctx);
+ ctx.pywebview.api.ai_chat=async input=>{const m=JSON.parse(input);sentSys.push(m[0].content);sentTexts.push(m.at(-1).content);return {ok:true,text:'Walk reply.'}};
+ id='Walk';
+ const loadedWalk=await vm.runInContext('aiRead("Walk")',ctx);
+ assert(!loadedWalk.text.includes('(s.1)'),'aiRead must not inject (s.N) tags');
+ await run('aiSend("Summarize PDF pages 1-2")');
+ assert(!sentTexts.at(-1).includes('(s.1)'),'Non-walk request must not inject (s.N) tags');
+ await run('aiSend("Explain PDF pages 1-2")');
+ assert(sentTexts.at(-1).includes('(s.1) First sentence.')&&sentTexts.at(-1).includes('(s.2) Second sentence.'),'Walk request must inject (s.N) tags');
+ assert.doesNotMatch(sentSys.at(-1),/at most 30 words|6 to 12 words|go through the list of links once more/i,'Walk prompt must avoid word-count and double-audit traps');
+ assert.match(sentSys.at(-1),/Look through the whole text for each of these links/,'Walk prompt must retain causal link guidance');
+ assert(sentSys.at(-1).indexOf('This overrides every instruction above')>sentSys.at(-1).indexOf('Tables and diagrams'),'AI_WALK must come after AI_DIAGRAM');
+ assert.match(sentSys.at(-1),/non-decreasing page and sentence order/);
+ assert.match(sentSys.at(-1),/place each one inline immediately after the exact passage/);
+ console.log('PASS: lean extraction prompt, bounded parallelism with order & 429 throttle, and walk-only sentence tags');
+
+ // Hybrid Reading Memory: partial index rejected, page clamping, router+lexical+buffer, full bypass, hash invalidation
+ id='Book';
+ delete ctx.AI.hist.Book;delete ctx.AI.logs.Book;
+ vm.runInContext('aiMemories.clear(); aiBookJobs.clear()',ctx);
+ const memPages=Array.from({length:20},(_,i)=>'[p.'+(i+1)+'] '+(i===9?'Excluded factions shape local enforcement and policy concessions. ':'General background prose. ')+'w'.repeat(10000));
+ ctx.aiLoad=async()=>({text:memPages.join('\n'),pages:memPages});
+ ctx.pywebview.api.ai_stream=undefined;
+ let omitChunkMem=true, memSynth='', memRoutedPrompt='', memRouterCalls=0, memChunkCalls=0;
+ ctx.pywebview.api.ai_chat=async input=>{
+  const user=JSON.parse(input).at(-1).content;
+  if(user.includes('<reading-memory')){
+   memRouterCalls++;
+   return {ok:true,text:'[[2, 2]]'};
+  }
+  if(user.includes('<evidence>')){
+   memSynth=user;
+   return {ok:true,text:'Book synthesis reply.'};
+  }
+  if(user.includes('Collect detailed evidence notes')){
+   memChunkCalls++;
+   const p0=+user.match(/\[p\.(\d+)\]/)[1];
+   if(omitChunkMem&&p0===9)return {ok:true,text:'Notes '+p0+' without memory block.'};
+   const extra=p0===1?' (see p.999 and pages 12-50)':'';
+   return {ok:true,text:'Notes for '+p0+'.\n\n[[memory]]\n- MEMORY_ONLY_MARKER_'+p0+': argument on p.'+p0+extra+'\n[[/memory]]'};
+  }
+  memRoutedPrompt=user;
+  return {ok:true,text:'Routed raw answer.'};
+ };
+ await run('aiSend("Explain early institutions")');
+ assert.equal(vm.runInContext('aiMemories.size',ctx),0,'Incomplete chunk memory must not be saved');
+ omitChunkMem=false;memChunkCalls=0;
+ await run('aiSend("Explain early institutions again")');
+ assert.equal(memChunkCalls,3);
+ assert(!memSynth.includes('[[memory]]')&&!memSynth.includes('MEMORY_ONLY_MARKER_'),'Synthesis must strip [[memory]] blocks');
+ assert(ctx.AI.logs.Book.some(n=>n.textContent.includes('Saved reading memory')));
+ const storedMem=vm.runInContext('aiMemories.get("Book")',ctx);
+ assert(storedMem&&storedMem.entries.length===3);
+ assert(!storedMem.entries[0].text.includes('999')&&!storedMem.entries[0].text.includes('50'),'Stored memory must clamp out-of-range page numbers');
+ assert(storedMem.entries[0].text.includes('p.8')&&storedMem.entries[0].text.includes('pages 8-8'));
+
+ // Follow-up uses router + local lexical safety net + +-1 buffer, and answers from raw PDF only
+ memChunkCalls=0;memRouterCalls=0;memRoutedPrompt='';
+ await run('aiSend("How do excluded factions affect enforcement?")');
+ assert.equal(memRouterCalls,1,'Follow-up must consult reading memory router');
+ assert.equal(memChunkCalls,0,'Follow-up with small routed span must skip chunk loop');
+ for(const p of [1,2,3,9,10,11])assert(memRoutedPrompt.includes('[p.'+p+']'),'Routed prompt must include raw page '+p);
+ assert(!memRoutedPrompt.includes('[p.20]'),'Unselected pages must stay out');
+ assert(!memRoutedPrompt.includes('MEMORY_ONLY_MARKER_'),'Answering model must never see memory summary text');
+ const memNotice=ctx.AI.logs.Book.find(n=>n.textContent.includes('Used reading memory: PDF pages 1–3, 9–11 (6 of 20 pages).'));
+ assert(memNotice,'Must show exact pages used');
+ const fullBtn=memNotice.children.find(c=>c.textContent==='Read full book instead');
+ assert(fullBtn,'Must provide Read full book instead button');
+
+ // Clicking "Read full book instead" bypasses memory
+ memRouterCalls=0;memChunkCalls=0;
+ await fullBtn.onclick();
+ assert.equal(memRouterCalls,0);
+ assert.equal(memChunkCalls,3,'Read full book instead must read all chunks');
+
+ // Exhaustive book-wide prompt automatically bypasses memory
+ memRouterCalls=0;memChunkCalls=0;
+ await run('aiSend("Read the whole book")');
+ assert.equal(memRouterCalls,0);
+ assert.equal(memChunkCalls,3);
+
+ // Changing PDF text (e.g., OCR) invalidates old memory hash and rebuilds
+ memPages[4]=memPages[4].replace('General background prose.','Updated OCR prose here.');
+ memRouterCalls=0;memChunkCalls=0;
+ await run('aiSend("How do excluded factions affect enforcement?")');
+ assert.equal(memRouterCalls,0,'Stale hash must invalidate saved reading memory');
+ assert.equal(memChunkCalls,3,'Invalidated memory must rebuild from full chunks');
+ assert.notEqual(vm.runInContext('aiMemories.get("Book").hash',ctx),storedMem.hash);
+ console.log('PASS: hybrid reading memory clamps pages, routes via raw PDF + lexical safety net, and invalidates on text changes');
 })().catch(e=>{console.error(e);process.exitCode=1});

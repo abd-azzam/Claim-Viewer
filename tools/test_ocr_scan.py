@@ -49,6 +49,54 @@ class OCRScan(unittest.TestCase):
         self.assertIn("300", commands[0])
         self.assertEqual(result["v"], 2)  # the page is stamped, so older OCR can be found and read again
 
+    def test_prefers_bundled_ocr_and_passes_tessdata_dir(self):
+        source = Path(__file__).resolve().parents[1] / "launch.py"
+        tree = ast.parse(source.read_text(encoding="utf-8"))
+        tess_fn = next(node for node in ast.walk(tree)
+                       if isinstance(node, ast.FunctionDef) and node.name == "_tess_exe")
+        scan_fn = next(node for node in ast.walk(tree)
+                       if isinstance(node, ast.FunctionDef) and node.name == "ocr_image")
+        with tempfile.TemporaryDirectory() as td:
+            app = Path(td) / "app"
+            bundled = app / "ocr" / "tesseract.exe"
+            trained = app / "ocr" / "tessdata" / "eng.traineddata"
+            other = Path(td) / "system" / "tesseract.exe"
+            bundled.parent.mkdir(parents=True)
+            trained.parent.mkdir(parents=True)
+            other.parent.mkdir(parents=True)
+            bundled.write_bytes(b"")
+            trained.write_bytes(b"")
+            other.write_bytes(b"")
+            ns = {
+                "os": os,
+                "shutil": type("Shutil", (), {"which": staticmethod(lambda _: str(other))})(),
+                "APP_DIR": str(app),
+                "ROOT": str(Path(td) / "data"),
+                "_TESS": {"checked": False, "path": None},
+            }
+            exec(compile(ast.Module(body=[tess_fn], type_ignores=[]), str(source), "exec"), ns)
+            self.assertEqual(ns["_tess_exe"](), str(bundled))
+
+            commands = []
+
+            def spawn(args, job):
+                commands.append(args)
+                Path(args[2] + ".tsv").write_text("header\n5\t1\t1\t1\t1\t1\t20\t40\t60\t40\t95\tHello\n", encoding="utf-8")
+                return args
+
+            scan_ns = {
+                "base64": base64, "os": os, "subprocess": subprocess, "tempfile": tempfile,
+                "_tess_exe": lambda: str(bundled), "_ocr_spawn": spawn,
+                "_ocr_wait": lambda process, job: (0, b"", b""), "_OCR_DEAD": set(), "OCR_ENGINE": 2,
+            }
+            exec(compile(ast.Module(body=[scan_fn], type_ignores=[]), str(source), "exec"), scan_ns)
+            image = base64.b64encode(b"\x89PNG" + b" " * 2000).decode()
+            result = scan_ns["ocr_image"](None, image, 300 / 72)
+            self.assertTrue(result["ok"])
+            self.assertIn("--tessdata-dir", commands[0])
+            idx = commands[0].index("--tessdata-dir")
+            self.assertEqual(commands[0][idx + 1], str(app / "ocr" / "tessdata"))
+
 
 if __name__ == "__main__":
     unittest.main()
