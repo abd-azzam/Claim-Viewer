@@ -20,6 +20,7 @@ for name in ('addin.html','word.css','word.js','office-bridge.js','native-bridge
 shutil.copytree(ROOT/'word/runtimes',out/'word/runtimes',dirs_exist_ok=True)
 assert (ROOT/'ocr'/'tesseract.exe').is_file() and (ROOT/'ocr'/'tessdata'/'eng.traineddata').is_file() and (ROOT/'ocr'/'tessdata'/'configs'/'tsv').is_file()
 shutil.copytree(ROOT/'ocr',out/'ocr',dirs_exist_ok=True)
+shutil.copytree(ROOT/'licenses'/'ocr',out/'ocr'/'licenses',dirs_exist_ok=True)
 shutil.copy2(ROOT/'word/APSA.xsl',out/'word/APSA.xsl')
 shutil.copy2(ROOT/'word/install-citation-styles.ps1',out/'word/install-citation-styles.ps1')
 shutil.copy2(ROOT/'tools/prepare-word-addin.py',out/'tools/prepare-word-addin.py')

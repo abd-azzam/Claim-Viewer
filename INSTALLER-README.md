@@ -41,6 +41,7 @@ The installer includes an empty library, offline PDF assets, the app and Word co
 - After a book has been read in full once, later questions about it send only the relevant pages. Ask for the whole book to read all of it again.
 - The model list shows model names.
 - OpenCode Go and DeepSeek answers get a larger output limit, to reduce empty answers after long thinking.
+- The license texts for the OCR engine and its libraries are in the app's ocr\licenses folder.
 - A simple argument can be drawn left to right. Explanations keep every important argument and side detail, and say each one once.
 - A second try now says “Retrying the process” on the progress line.
 - A question about how one thing affects another is answered as one linked chain of causes, drawn from the whole text.
