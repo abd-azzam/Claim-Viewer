@@ -20,7 +20,7 @@ required=['ClaimViewer.exe','README.md','index.html','library.json','sources.js'
           'word/Microsoft.Web.WebView2.Core.dll','word/Microsoft.Web.WebView2.WinForms.dll',
           'word/runtimes/win-x64/native/WebView2Loader.dll','word/runtimes/win-x86/native/WebView2Loader.dll',
           'tools/prepare-word-addin.py','word/manifest-template.xml',
-          'ocr/tesseract.exe','ocr/tessdata/eng.traineddata','ocr/tessdata/configs/tsv']
+          'ocr/tesseract.exe','ocr/tessdata/eng.traineddata','ocr/tessdata/configs/tsv','ocr/licenses/NOTICE.md']
 for name in required:
     assert (stage/name).is_file(),f'Missing runtime asset: {name}'
 library=json.loads((stage/'library.json').read_text(encoding='utf-8'))
