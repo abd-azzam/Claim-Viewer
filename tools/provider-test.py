@@ -96,6 +96,11 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(request.get_header('Authorization'), 'Bearer fixture-secret-key')
         self.assertEqual(reply['text'], 'Chat answer')
 
+    def test_reasoning_gateway_chat_has_output_budget(self):
+        ident = self.save(base='https://opencode.ai/inference/go/openai/v1')
+        _, request, _ = self.request(ident, {'choices': [{'message': {'content': 'Chat answer'}}]})
+        self.assertEqual(json.loads(request.data)['max_tokens'], 65536)
+
     def test_responses_payload_and_text_only_extraction(self):
         ident = self.save(protocol='responses', base='https://provider.example/v1/responses/')
         reply, request, messages = self.request(ident, {'output': [
@@ -148,8 +153,8 @@ class ProviderTests(unittest.TestCase):
 
     def test_failed_model_catalog_keeps_saved_model_and_reports_error(self):
         ident=self.save(all_models=True)
-        self.providers.catalogs[ident]=(0,['cached-model'])
-        with patch.object(self.providers,'models',side_effect=ValueError('catalog offline')):
+        self.providers.catalogs[ident]=(0,[('cached-model','Cached model')])
+        with patch.object(self.providers,'catalog',side_effect=ValueError('catalog offline')):
             choices,labels,errors=self.providers.choices()
         self.assertEqual(len(choices),2)
         self.assertIn('catalog offline',errors[0])

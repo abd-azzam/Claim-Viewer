@@ -37,7 +37,8 @@ import library_tools
 import ai_levels
 import startup_assets
 
-ROOT = os.path.dirname(sys.executable if getattr(sys, "frozen", False) else os.path.abspath(__file__))
+APP_DIR = os.path.dirname(sys.executable if getattr(sys, "frozen", False) else os.path.abspath(__file__))
+ROOT = APP_DIR
 # An installed binary can use an existing writable library without moving its profile.
 _data_pointer = pathlib.Path(ROOT, "data-root.txt")
 if _data_pointer.exists():
@@ -393,11 +394,13 @@ _TESS = {"path": None, "checked": False}
 
 
 def _tess_exe():
-    """Find tesseract once: PATH, then the two usual install folders. None means not installed."""
+    """Find tesseract once: bundled ocr/ first, then PATH and usual install folders."""
     if _TESS["checked"]:
         return _TESS["path"]
     _TESS["checked"] = True
-    for cand in (shutil.which("tesseract"),
+    for cand in (os.path.join(APP_DIR, "ocr", "tesseract.exe"),
+                 os.path.join(ROOT, "ocr", "tesseract.exe"),
+                 shutil.which("tesseract"),
                  r"C:\Program Files\Tesseract-OCR\tesseract.exe",
                  r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe",
                  os.path.join(os.environ.get("LOCALAPPDATA") or "", "Programs", "Tesseract-OCR", "tesseract.exe")):
@@ -943,7 +946,8 @@ class Api:
             service = _providers()
             ident = None
             if action == 'models':
-                return {'ok': True, 'models': service.models(payload)}
+                catalog = service.catalog(payload)
+                return {'ok': True, 'models': [mid for mid, _ in catalog], 'labels': dict(catalog)}
             if action == 'save':
                 ident = service.save(payload)
             elif action == 'delete':
@@ -1121,7 +1125,11 @@ class Api:
                 try:
                     _providers().stream(model[8:], json.loads(messages_json), st)
                     if not st['c'].strip():
-                        st['error'] = 'The provider sent no answer text.'
+                        st['error'] = (
+                            'The model used its whole output budget on reasoning and wrote no answer. '
+                            'Choose a lower thinking level or try again.'
+                            if st.get('finish') == 'length' else 'The provider sent no answer text.'
+                        )
                 except Exception as e:
                     st['error'] = str(e)[:300]
                 finally:
@@ -1358,6 +1366,9 @@ class Api:
         except (TypeError, ValueError, OverflowError):
             scale = 1.0
         ocr_args = ["--dpi", str(round(72 * scale)), "--psm", "3", "-l", "eng", "tsv"]
+        tessdata = os.path.join(os.path.dirname(exe), "tessdata") if os.path.isabs(exe) else ""
+        if tessdata and os.path.isfile(os.path.join(tessdata, "eng.traineddata")):
+            ocr_args = ["--tessdata-dir", tessdata, *ocr_args]
         tmp = tempfile.NamedTemporaryFile(suffix=ext, delete=False, dir=tempfile.gettempdir())
         tmp.close()
         outbase = tmp.name + ".out"

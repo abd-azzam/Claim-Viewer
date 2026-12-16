@@ -18,6 +18,8 @@ for path in (ROOT/'lib').iterdir():
 for name in ('addin.html','word.css','word.js','office-bridge.js','native-bridge.js','manifest-template.xml','ClaimViewerWord.dll','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','install-web-addin.ps1','uninstall-web-addin.ps1','install-native-ribbon.ps1','install-ribbon.ps1','uninstall-ribbon.ps1','install-catalog.ps1'):
     shutil.copy2(ROOT/'word'/name,out/'word'/name)
 shutil.copytree(ROOT/'word/runtimes',out/'word/runtimes',dirs_exist_ok=True)
+assert (ROOT/'ocr'/'tesseract.exe').is_file() and (ROOT/'ocr'/'tessdata'/'eng.traineddata').is_file() and (ROOT/'ocr'/'tessdata'/'configs'/'tsv').is_file()
+shutil.copytree(ROOT/'ocr',out/'ocr',dirs_exist_ok=True)
 shutil.copy2(ROOT/'word/APSA.xsl',out/'word/APSA.xsl')
 shutil.copy2(ROOT/'word/install-citation-styles.ps1',out/'word/install-citation-styles.ps1')
 shutil.copy2(ROOT/'tools/prepare-word-addin.py',out/'tools/prepare-word-addin.py')
